@@ -9143,21 +9143,35 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
         return arr.map(task => {
           const topic = task.topic || task.title || "Task";
           const progress = this.getTopicProgress(topic);
-          const targetMinutes = task.target_minutes || task.durationMins || 0;
+          const targetMinutes = Number(task.target_minutes ?? task.durationMins ?? 0) || 0;
+          let win = Array.isArray(task.win) && task.win.length === 2
+            ? [Number(task.win[0]), Number(task.win[1])]
+            : null;
+          if (!win && task.startTime && task.endTime && typeof task.startTime === 'string' && typeof task.endTime === 'string') {
+            const parseTime = (t) => {
+              const parts = t.split(':').map(Number);
+              return (parts[0] || 0) + ((parts[1] || 0) / 60);
+            };
+            win = [parseTime(task.startTime), parseTime(task.endTime)];
+          }
+          if (win && Number.isFinite(win[0]) && Number.isFinite(win[1]) && win[1] <= win[0]) {
+            win = [win[0], win[1] + 24];
+          }
           return {
             type: "custom",
             topic,
             label: task.label || task.title || topic,
+            category: task.category || "",
             progress,
             done: progress.minutes >= targetMinutes,
-            win: task.win || [0, 24],
+            win: win || [0, 24],
             priority: String(task.priority || "MEDIUM").toUpperCase(),
             discipline_type: String(task.discipline_type || "FLEXIBLE").toUpperCase(),
             phase: task.phase || task.category || "Core Study",
             secondary: !!task.secondary,
-            score_weight: task.score_weight || 0,
+            score_weight: Number(task.score_weight) || 0,
             target_minutes: targetMinutes,
-            estimated_minutes: task.estimated_minutes || targetMinutes,
+            estimated_minutes: Number(task.estimated_minutes) || targetMinutes,
           };
         });
       }
@@ -9176,9 +9190,11 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
           const topic = obj.topic || obj.title || "Task";
           const label = obj.label || obj.title || topic;
           const progress = this.getTopicProgress(topic);
-          const targetMinutes = obj.target_minutes || obj.durationMins || 0;
+          const targetMinutes = Number(obj.target_minutes ?? obj.durationMins ?? 0) || 0;
           
-          let win = obj.win;
+          let win = Array.isArray(obj.win) && obj.win.length === 2
+            ? [Number(obj.win[0]), Number(obj.win[1])]
+            : null;
           if (!win && obj.startTime && obj.endTime && typeof obj.startTime === 'string' && typeof obj.endTime === 'string') {
             const parseTime = (t) => {
                const parts = t.split(':').map(Number);
@@ -9186,11 +9202,15 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
             };
             win = [parseTime(obj.startTime), parseTime(obj.endTime)];
           }
+          if (win && Number.isFinite(win[0]) && Number.isFinite(win[1]) && win[1] <= win[0]) {
+            win = [win[0], win[1] + 24];
+          }
           
           return {
              type: "custom",
              topic,
              label,
+             category: obj.category || "",
              progress,
              done: progress.minutes >= targetMinutes,
              win: win || [0, 24],
@@ -9198,9 +9218,9 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
              discipline_type: String(obj.discipline_type || "FLEXIBLE").toUpperCase(),
              phase: obj.phase || obj.category || "Core Study",
              secondary: !!obj.secondary,
-             score_weight: obj.score_weight || 0,
+             score_weight: Number(obj.score_weight) || 0,
              target_minutes: targetMinutes,
-             estimated_minutes: obj.estimated_minutes || targetMinutes,
+             estimated_minutes: Number(obj.estimated_minutes) || targetMinutes,
           };
         } catch(e) {
           return null;
@@ -12898,7 +12918,47 @@ class EventManager {
     });
     // Copy Timetable Prompt
     this.app.elements["copy-timetable-prompt-btn"]?.addEventListener("click", () => {
-      const TIMETABLE_PROMPT = "You are generating a timetable for this productivity system.\n\nStrictly follow ALL existing task structures, IDs, priorities, dependencies, scheduling rules, and formatting already used by this application.\n\nRequirements:\n\n1. Never invent a different format.\n2. Preserve the existing makeTask() structure exactly. ALWAYS output tasks using the object format: makeTask({ id: '...', title: '...', category: '...', startTime: 'HH:MM', endTime: 'HH:MM', durationMins: X, priority: '...', dependencies: [], notes: '...' }).\n3. Generate only valid tasks compatible with the application.\n4. Respect task order.\n5. Maintain dependency relationships.\n6. Preserve task categories.\n7. Use realistic study durations.\n8. Balance difficult and easy subjects.\n9. Include revision sessions.\n10. Include breaks where appropriate.\n11. Keep wake-up, meals, sleep, exercise, and fixed routines intact unless explicitly instructed otherwise.\n12. Never remove mandatory tasks.\n13. Never duplicate tasks.\n14. Ensure no overlapping time slots.\n15. Ensure the timetable is logically consistent from start to finish.\n16. Return only valid code/output required by the application.\n17. Do not include explanations unless explicitly requested.\n18. If a subject list is provided, distribute subjects evenly across the schedule.\n19. Follow every instruction exactly without changing the application's formatting.";
+      const TIMETABLE_PROMPT = [
+        "You are generating a paste-ready daily timetable for Discipline Tracker Pro.",
+        "",
+        "Strictly follow the exact runtime schema parsed by the application. Never invent unsupported fields, wrapper functions, or variable placeholders.",
+        "",
+        "OUTPUT FORMAT:",
+        "Output ONLY valid makeTask({...}) calls (one per line, no explanations, no markdown notes).",
+        "Example:",
+        "makeTask({ topic: 'Quantitative Aptitude', label: 'DEEP STUDY 1: Quantitative Aptitude', category: 'Study / Skill Development', phase: 'Morning', startTime: '05:45', endTime: '07:45', win: [5.75, 7.75], target_minutes: 120, priority: 'HIGH', discipline_type: 'STRICT', secondary: false, score_weight: 16 })",
+        "",
+        "REQUIRED FIELD RULES:",
+        "1. topic: Short, clean subject/task name (no numbering). Keep unique per block.",
+        "2. label: Concise card title shown in Daily Mission (e.g., 'SLOT 1: Quantitative Aptitude').",
+        "3. category: MUST be exactly one of:",
+        "   - 'Study / Skill Development'",
+        "   - 'Productive Work'",
+        "   - 'Physical Training'",
+        "   - 'Sleep'",
+        "   - 'Miscellaneous'",
+        "   - 'Time Waste / Distraction'",
+        "4. phase: MUST be exactly one of: 'Morning', 'Core Study', 'Breaks', 'Evening'.",
+        "5. startTime & endTime: 24-hour 'HH:MM' strings.",
+        "6. win: [startHour, endHour] in 24-hour decimal matching startTime/endTime (e.g., 5:45 AM = 5.75, 1:30 PM = 13.5). For overnight blocks crossing midnight, add 24 to endHour (e.g., 22:30 to 05:30 => win: [22.5, 29.5]).",
+        "7. target_minutes: Exact integer duration in minutes matching win (e.g., (endHour - startHour) * 60).",
+        "8. priority: 'HIGH' | 'MEDIUM' | 'LOW'.",
+        "9. discipline_type: 'STRICT' (fixed deep work / sleep) | 'FLEXIBLE' (breaks / light blocks).",
+        "10. secondary: true for breaks, meals, walks, wind-down, and sleep (excluded from mandatory gold-day streak check); false for core study, practice, mock tests, and revision blocks.",
+        "11. score_weight: Non-negative integers that sum to EXACTLY 100 across the entire day so Mission Score calculates out of 100.",
+        "",
+        "SCHEDULING RULES:",
+        "12. Chronological order from wake-up to sleep with ZERO overlapping time slots and ZERO gaps left unexplained.",
+        "13. Keep wake-up, meals, movement/breaks, revision (active recall + error notebook), and sleep intact unless explicitly told otherwise.",
+        "14. Front-load difficult subjects in peak morning hours; alternate heavy and light blocks to prevent fatigue.",
+        "15. Include realistic study durations (45–120 min blocks with short recovery breaks).",
+        "16. Never duplicate tasks or drop mandatory routines.",
+        "17. If a subject list or exam focus is provided, distribute subjects proportionally across available primary slots.",
+        "18. WEEKDAY vs SUNDAY: The app stores Weekday (Mon–Sat) and Sunday timetables separately.",
+        "    - If I ask for a single day type, output ONLY that timetable.",
+        "    - If I ask for both, output two separate clean code blocks labeled 'WEEKDAY' and 'SUNDAY' (each summing to score_weight 100). On Sunday, prioritize mock tests, error analysis, backlog repair, and full-week revision with lighter new theory.",
+        "19. Return valid JavaScript syntax only (single-quoted strings, escaped apostrophes, valid numbers and booleans). No trailing commentary.",
+      ].join("\n");
       const statusEl = this.app.elements["pipeline-copy-status"];
       navigator.clipboard.writeText(TIMETABLE_PROMPT).then(() => {
         if (statusEl) { statusEl.textContent = "✅ Timetable prompt copied."; statusEl.classList.add("visible"); }

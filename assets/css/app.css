@@ -1,32 +1,35 @@
 :root {
-        --bg-dark: #0a0a0a;
-        --bg-darker: #080808;
-        --card-bg: #1a1a1a;
-        --border: #2a2a2a;
-        --text-primary: #f5f5f7;
-        --text-secondary: #a0a0a8;
+        --bg-dark: #070709;
+        --bg-darker: #040405;
+        --card-bg: #0f0f13;
+        --surface-elevated: #141419;
+        --surface-hover: #1a1a21;
+        --border: rgba(255, 255, 255, 0.075);
+        --border-strong: rgba(255, 255, 255, 0.14);
+        --text-primary: #f2f2f5;
+        --text-secondary: #8c8c97;
         --text-accent: #ffffff;
         --success: #28a745;
         --warning: #ffc107;
         --danger: #dc3545;
-        --primary: #007bff;
+        --primary: #3b82f6;
         --info: #17a2b8;
         --purple: #6f42c1;
         --yellow: #ffcc00;
         --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
         --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
-        --motion-fast: 180ms;
-        --motion-base: 320ms;
-        --motion-slow: 520ms;
+        --motion-fast: 160ms;
+        --motion-base: 260ms;
+        --motion-slow: 440ms;
         --transition:
-          color var(--motion-base) var(--ease-smooth),
+          color var(--motion-fast) var(--ease-smooth),
           background-color var(--motion-base) var(--ease-smooth),
           border-color var(--motion-base) var(--ease-smooth),
           box-shadow var(--motion-base) var(--ease-smooth),
           opacity var(--motion-base) var(--ease-smooth),
-          transform var(--motion-base) var(--ease-smooth);
-        --shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
-        --shadow-hover: 0 12px 40px rgba(0, 0, 0, 0.4);
+          transform var(--motion-fast) var(--ease-smooth);
+        --shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
+        --shadow-hover: 0 16px 44px rgba(0, 0, 0, 0.68);
       }
       * {
         margin: 0;
@@ -4614,4 +4617,268 @@ header {
 }
 #ss-trigger-btn:active {
   transform: scale(0.96) translateY(0);
+}
+
+/* ── Antigravity Obsidian Theme & Smooth Motion Layer ───────────────────── */
+html {
+  color-scheme: dark;
+  background: #050507;
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background:
+    radial-gradient(ellipse 90% 50% at 50% -12%, rgba(255, 255, 255, 0.045), transparent 62%),
+    #060608;
+  color: var(--text-primary);
+}
+
+/* Thin obsidian scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #070709;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* Crisp tabular digits so ticking timers never jitter */
+#stopwatch,
+#current-time,
+#task-remaining,
+.stat-value,
+.graph-kpi-value,
+.prod-total-counter,
+.mission-time-badge,
+#shadow-mission-score,
+.yi-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Layered obsidian surfaces + hairline borders */
+header {
+  background: rgba(12, 12, 16, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: var(--transition);
+}
+
+.date-display,
+.stat-card,
+.daily-mission-card,
+.stopwatch-container,
+.graph-card,
+.master-msg-card,
+.login-gate-card {
+  background: #0d0d11;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  transition:
+    border-color var(--motion-base) var(--ease-smooth),
+    background-color var(--motion-base) var(--ease-smooth),
+    box-shadow var(--motion-base) var(--ease-smooth),
+    transform var(--motion-fast) var(--ease-smooth);
+}
+
+.stat-card:hover,
+.graph-card:hover,
+.daily-mission-card:hover,
+.stopwatch-container:hover,
+.master-msg-card:hover {
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+}
+
+/* Nested calm dark elements (preserve completed/gold mission highlights) */
+.shadow-goal-item:not(.mission-gold-ontime):not(.shadow-goal-done):not(.mission-expired) {
+  background: #121217;
+  border-color: rgba(255, 255, 255, 0.065);
+  transition:
+    background-color var(--motion-fast) var(--ease-smooth),
+    border-color var(--motion-fast) var(--ease-smooth),
+    transform var(--motion-fast) var(--ease-smooth);
+}
+.shadow-goal-item:not(.mission-gold-ontime):not(.shadow-goal-done):not(.mission-expired):hover {
+  background: #18181f;
+  border-color: rgba(255, 255, 255, 0.14);
+  transform: translateX(2px);
+}
+
+.task-history-bar,
+.graph-kpi,
+.yi-card,
+.active-task-card,
+.pl-slot-card,
+.pl-rule-card,
+.pl-strat-card,
+.pl-stage-card {
+  background: #121217;
+  border-color: rgba(255, 255, 255, 0.07);
+  transition:
+    border-color var(--motion-fast) var(--ease-smooth),
+    background-color var(--motion-fast) var(--ease-smooth),
+    transform var(--motion-fast) var(--ease-smooth);
+}
+
+/* Menus & modals — deep glass black */
+.profile-menu,
+.pipeline-menu {
+  background: rgba(14, 14, 18, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.modal-overlay {
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.modal {
+  background: #0d0d11;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  animation: ag-modal-in 240ms var(--ease-smooth);
+}
+
+.modal-header,
+.modal-footer {
+  background: #0a0a0d;
+  border-color: rgba(255, 255, 255, 0.075);
+}
+
+/* Inputs, selects, textareas */
+.task-input,
+.task-date-picker,
+.range-select,
+#task-response-draft-input,
+.sleep-journal-field select,
+.sleep-journal-field textarea {
+  background: #101015;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+  transition:
+    border-color var(--motion-fast) var(--ease-smooth),
+    background-color var(--motion-fast) var(--ease-smooth),
+    box-shadow var(--motion-fast) var(--ease-smooth);
+}
+.task-input:focus,
+.task-date-picker:focus,
+.range-select:focus,
+#task-response-draft-input:focus,
+.sleep-journal-field select:focus,
+.sleep-journal-field textarea:focus {
+  outline: none;
+  background: #131319;
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
+}
+
+/* Refined Antigravity matte buttons (preserving semantic primary/success/danger/warning) */
+.btn {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  transition:
+    background-color var(--motion-fast) var(--ease-smooth),
+    border-color var(--motion-fast) var(--ease-smooth),
+    color var(--motion-fast) var(--ease-smooth),
+    box-shadow var(--motion-fast) var(--ease-smooth),
+    transform 120ms var(--ease-smooth);
+}
+.btn:not(.btn-primary):not(.btn-success):not(.btn-danger):not(.btn-warning) {
+  background: #15151b;
+  color: var(--text-primary);
+}
+.btn:not(.btn-primary):not(.btn-success):not(.btn-danger):not(.btn-warning):hover:not(:disabled) {
+  background: #1e1e26;
+  border-color: rgba(255, 255, 255, 0.18);
+  transform: translateY(-1px);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* Score badge & subtle pills */
+.shadow-mission-score-badge {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+/* Matching obsidian screensaver button */
+#ss-trigger-btn {
+  background: rgba(14, 14, 18, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(242, 242, 245, 0.78);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+#ss-trigger-btn:hover {
+  background: #1a1a22;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.8);
+}
+
+/* Pure obsidian login gate */
+#login-gate {
+  background:
+    radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.05), transparent 55%),
+    #050507;
+}
+
+/* Subtle entrance choreography */
+@keyframes ag-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes ag-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.date-display,
+.stats-dashboard,
+.daily-mission-section,
+.main-content {
+  animation: ag-fade-up 380ms var(--ease-smooth) both;
+}
+.stats-dashboard { animation-delay: 40ms; }
+.daily-mission-section { animation-delay: 80ms; }
+.main-content { animation-delay: 120ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
