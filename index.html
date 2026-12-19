@@ -6,7 +6,7 @@
     <title>Discipline Tracker Pro</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' x='8' font-size='48'%3E%E2%8F%B1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-19-obsidian" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-19-study-plan" />
   </head>
   <body>
     <!-- Login Gate (shown by default until auth resolves) -->
@@ -62,6 +62,9 @@
               </button>
               <button class="btn" id="edit-tasks-btn" role="menuitem">
                 <i class="fas fa-edit"></i> Edit Tasks
+              </button>
+              <button class="btn" id="open-study-plan-btn" role="menuitem">
+                <i class="fas fa-list-check"></i> Study Plan
               </button>
               <div class="pipeline-menu-divider"></div>
               <button class="btn" id="copy-timetable-prompt-btn" role="menuitem">
@@ -146,6 +149,20 @@
               </div>
               <div class="shadow-mission-summary">
                 Scan by phase, execute the active block, and keep the compact checklist clean.
+              </div>
+              <div class="sp-upnext-strip" id="study-plan-upnext-bar" style="display: none;">
+                <div class="sp-upnext-strip-info">
+                  <span class="sp-upnext-pill">NEXT</span>
+                  <span class="sp-upnext-strip-text" id="study-plan-upnext-text"></span>
+                </div>
+                <div class="sp-upnext-strip-actions">
+                  <button class="btn sp-mini-btn" id="study-plan-upnext-start-btn" type="button" title="Start timer for this item">
+                    <i class="fas fa-play"></i>
+                  </button>
+                  <button class="btn sp-mini-btn" id="study-plan-upnext-open-btn" type="button" title="Open Study Plan">
+                    <i class="fas fa-arrow-up-right-from-square"></i>
+                  </button>
+                </div>
               </div>
               <div class="shadow-goal-list" id="shadow-goal-list-primary">
                 <div class="shadow-goal-item">
@@ -438,6 +455,103 @@
             <i class="fas fa-save"></i> Save & Apply
           </button>
           <button class="btn btn-primary" id="close-edit-tasks-modal-btn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Private Study Plan Tracker Modal (generic; data lives strictly in your private Firebase) -->
+    <div class="modal-overlay" id="study-plan-modal">
+      <div class="modal sp-modal">
+        <div class="modal-header sp-modal-header">
+          <div>
+            <h2 class="modal-title" id="study-plan-title">Study Plan Tracker</h2>
+            <div class="sp-modal-subtitle">Stored privately in your account — nothing personal is uploaded to GitHub.</div>
+          </div>
+          <div class="sp-header-actions">
+            <button class="btn sp-icon-btn" id="study-plan-import-btn" type="button" title="Import .xlsx or .json workbook">
+              <i class="fas fa-file-import"></i> Import
+            </button>
+            <button class="btn sp-icon-btn" id="study-plan-export-btn" type="button" title="Export private backup (.json)" style="display: none;">
+              <i class="fas fa-download"></i>
+            </button>
+            <button class="btn sp-icon-btn" id="study-plan-settings-btn" type="button" title="Schedule settings" style="display: none;">
+              <i class="fas fa-sliders"></i>
+            </button>
+            <button class="btn sp-icon-btn" id="close-study-plan-modal" aria-label="Close modal">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
+          <input type="file" id="study-plan-import-file" accept=".xlsx,.xls,.json,application/json" style="display: none" />
+        </div>
+        <div class="modal-content sp-modal-content">
+          <div id="study-plan-status" class="sp-status-banner" style="display: none;"></div>
+          <div id="study-plan-settings-panel" class="sp-settings-panel" style="display: none;">
+            <div class="sp-settings-grid">
+              <label class="sp-field"><span>Start date</span><input type="date" id="sp-set-start" /></label>
+              <label class="sp-field"><span>Part-time date</span><input type="date" id="sp-set-parttime" /></label>
+              <label class="sp-field"><span>Full-time h/day</span><input type="number" step="0.5" min="0" id="sp-set-full-hrs" /></label>
+              <label class="sp-field"><span>Weekday h/day</span><input type="number" step="0.5" min="0" id="sp-set-wk-hrs" /></label>
+              <label class="sp-field"><span>Sunday h/day</span><input type="number" step="0.5" min="0" id="sp-set-sun-hrs" /></label>
+              <label class="sp-field"><span>Revision h/phase</span><input type="number" step="0.5" min="0" id="sp-set-rev-hrs" /></label>
+              <label class="sp-field"><span>New mult.</span><input type="number" step="0.1" min="0" id="sp-set-mult-new" /></label>
+              <label class="sp-field"><span>Refresh mult.</span><input type="number" step="0.1" min="0" id="sp-set-mult-refresh" /></label>
+              <label class="sp-field"><span>Quick pass mult.</span><input type="number" step="0.1" min="0" id="sp-set-mult-quick" /></label>
+            </div>
+            <div class="sp-settings-footer">
+              <button class="btn btn-danger sp-mini-btn" id="study-plan-clear-btn" type="button">
+                <i class="fas fa-trash"></i> Remove Plan
+              </button>
+              <button class="btn btn-primary sp-mini-btn" id="study-plan-save-settings-btn" type="button">
+                <i class="fas fa-check"></i> Apply Settings
+              </button>
+            </div>
+          </div>
+
+          <div id="study-plan-empty" class="sp-empty">
+            <div class="sp-empty-icon"><i class="fas fa-lock"></i></div>
+            <h3>Your private study plan is empty</h3>
+            <p>Import an Excel workbook (<code>.xlsx</code> with <em>Plan / Lectures / Settings</em> sheets) or a JSON backup. Both your syllabus and progress stay strictly inside your signed-in Firebase account.</p>
+            <button class="btn btn-primary" id="study-plan-empty-import-btn" type="button">
+              <i class="fas fa-file-import"></i> Import .xlsx / .json
+            </button>
+          </div>
+
+          <div id="study-plan-body" style="display: none;">
+            <div class="sp-kpi-grid" id="study-plan-kpis"></div>
+            <div class="sp-upnext-card" id="study-plan-upnext-card" style="display: none;"></div>
+            <div class="sp-phase-strip" id="study-plan-phases"></div>
+            <div class="sp-controls">
+              <input type="text" id="study-plan-search" class="task-input sp-search" placeholder="Search topic, series, or notes..." />
+              <select id="study-plan-phase-filter" class="range-select">
+                <option value="all">All phases</option>
+              </select>
+              <select id="study-plan-status-filter" class="range-select">
+                <option value="all">All statuses</option>
+                <option value="pending">Pending only</option>
+                <option value="Done">Done only</option>
+              </select>
+            </div>
+            <div class="sp-table-wrap">
+              <table class="sp-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Phase / Series</th>
+                    <th>Topic</th>
+                    <th>Hrs</th>
+                    <th>Planned</th>
+                    <th>Status</th>
+                    <th>Notes</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="study-plan-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-primary" id="close-study-plan-footer-btn" type="button">Close</button>
         </div>
       </div>
     </div>
@@ -886,6 +1000,6 @@
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="firebase-service.js?v=2026-03-15-phase4"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2026-12-19-obsidian"></script>
+    <script type="module" src="assets/js/app.js?v=2026-12-19-study-plan"></script>
   </body>
 </html>

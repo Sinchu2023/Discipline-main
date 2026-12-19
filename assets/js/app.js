@@ -71,6 +71,7 @@ const CONFIG = {
     TASK_RESPONSE_DRAFT: "discipline_tracker_task_response_draft",
     TASK_RESPONSE_DRAFT_SUNDAY: "discipline_tracker_task_response_draft_sunday",
     TIMETABLE_MODE: "discipline_tracker_timetable_mode",
+    STUDY_PLAN: "discipline_tracker_study_plan",
     SPIRAL_HABIT_TRACKER: "discipline_tracker_spiral_habit_tracker",
     STATS_RESET_AT: "discipline_tracker_stats_reset_at",
   },
@@ -1028,11 +1029,13 @@ class FirebaseCloudManager {
     await this.hydrateTasksFromCloudIfNeeded();
     await this.hydrateFavoritesFromCloudIfNeeded();
     await this.hydrateRoadmapFromCloudIfNeeded();
+    await this.hydrateStudyPlanFromCloudIfNeeded();
 
     this.app.taskManager.initialize();
     this.app.shadowEngine.refresh(false);
     this.app.trainerEngine.refresh();
     this.app.flowEngine.refresh();
+    this.app.studyPlanTracker?.renderUpNextStrip?.();
   }
 
   async hydrateTasksFromCloudIfNeeded() {
@@ -1077,6 +1080,47 @@ class FirebaseCloudManager {
       this.app.trainerEngine.state.roadmap = { modules: [], editMode: false };
       this.app.saveToStorage(CONFIG.STORAGE_KEYS.ROADMAP_STATE, this.app.trainerEngine.state.roadmap);
     }
+  }
+
+  async hydrateStudyPlanFromCloudIfNeeded() {
+    if (!this.isReady) return;
+    try {
+      const ref = window.FirebaseServices.doc(this.db, "users", this.user.uid, "studyPlan", "main");
+      const snap = await window.FirebaseServices.getDoc(ref);
+      const localPlan = this.app.loadFromStorage(CONFIG.STORAGE_KEYS.STUDY_PLAN);
+      if (snap.exists()) {
+        const cloudPlan = snap.data();
+        if (cloudPlan && !cloudPlan._cleared && Array.isArray(cloudPlan.items)) {
+          const localTs = Number(localPlan?.updatedAt || 0);
+          const cloudTs = Number(cloudPlan.updatedAt || 0);
+          if (!localPlan || cloudTs >= localTs) {
+            this.app.studyPlanTracker?.setPlan(cloudPlan, { syncCloud: false });
+          } else {
+            this._scheduleStudyPlanWrite(localPlan);
+          }
+        } else if (cloudPlan?._cleared) {
+          this.app.studyPlanTracker?.clearPlan({ syncCloud: false });
+        }
+      } else if (localPlan && Array.isArray(localPlan.items) && localPlan.items.length) {
+        this._scheduleStudyPlanWrite(localPlan);
+      }
+    } catch (err) {
+      console.warn("Study plan hydration failed:", err);
+    }
+  }
+
+  _scheduleStudyPlanWrite(plan) {
+    if (!this.isReady || this.isHydratingCloudState) return;
+    if (this._studyPlanWriteTimer) clearTimeout(this._studyPlanWriteTimer);
+    this._studyPlanWriteTimer = setTimeout(() => {
+      this._studyPlanWriteTimer = null;
+      const ref = window.FirebaseServices.doc(this.db, "users", this.user.uid, "studyPlan", "main");
+      const payload = plan && Array.isArray(plan.items)
+        ? { ...plan, updatedAt: Number(plan.updatedAt) || Date.now() }
+        : { _cleared: true, items: [], phases: [], updatedAt: Date.now() };
+      window.FirebaseServices.setDoc(ref, payload)
+        .catch((e) => console.warn("Study plan sync failed:", e));
+    }, 800);
   }
 
   // Debounced user-doc writer: batches rapid saves into ONE Firestore write.
@@ -1145,6 +1189,9 @@ class FirebaseCloudManager {
       const ref = window.FirebaseServices.doc(this.db, "users", this.user.uid, "roadmap", "main");
       window.FirebaseServices.setDoc(ref, value || { modules: [], editMode: false }, { merge: true })
         .catch(e => console.warn("Roadmap sync failed", e));
+    }
+    if (key === CONFIG.STORAGE_KEYS.STUDY_PLAN) {
+      this._scheduleStudyPlanWrite(value);
     }
     if (key === CONFIG.STORAGE_KEYS.FLOW_PROTOCOL)
       patch.flowProtocol = value || { byDate: {} };
@@ -1444,6 +1491,7 @@ class DisciplineTracker {
     this.uiManager = new UIManager(this);
     this.shadowEngine = new ShadowEngine(this);
     this.trainerEngine = new TrainerEngine(this);
+    this.studyPlanTracker = new StudyPlanTracker(this);
     this.flowEngine = new FlowProtocolEngine(this);
     this.graphManager = new GraphManager(this);
     this.eventManager = new EventManager(this);
@@ -1630,6 +1678,33 @@ class DisciplineTracker {
       "edit-tasks-day-toggle",
       "edit-tasks-day-toggle-wrap",
       "edit-timetable-from-pipeline-btn",
+      "open-study-plan-btn",
+      "study-plan-modal",
+      "study-plan-title",
+      "study-plan-import-btn",
+      "study-plan-empty-import-btn",
+      "study-plan-export-btn",
+      "study-plan-settings-btn",
+      "study-plan-settings-panel",
+      "study-plan-import-file",
+      "close-study-plan-modal",
+      "close-study-plan-footer-btn",
+      "study-plan-status",
+      "study-plan-empty",
+      "study-plan-body",
+      "study-plan-kpis",
+      "study-plan-upnext-card",
+      "study-plan-phases",
+      "study-plan-search",
+      "study-plan-phase-filter",
+      "study-plan-status-filter",
+      "study-plan-tbody",
+      "study-plan-save-settings-btn",
+      "study-plan-clear-btn",
+      "study-plan-upnext-bar",
+      "study-plan-upnext-text",
+      "study-plan-upnext-start-btn",
+      "study-plan-upnext-open-btn",
       "view-insights",
       "insights-modal",
       "insights-content",
@@ -13251,6 +13326,10 @@ class EventManager {
       this.app.trainerEngine?.hideWindow?.();
       openEditTasksModal();
     });
+
+    // Private Study Plan Tracker (syllabus + progress live strictly in localStorage + Firebase)
+    this.app.studyPlanTracker?.bindEvents?.();
+    this.app.studyPlanTracker?.renderUpNextStrip?.();
   }
 }
 window.classifyActivity = (userInput) =>
@@ -13852,6 +13931,789 @@ class MasterMessageManager {
 
 window.classifyActivity = (userInput) =>
   ActivityClassifier.classify(userInput);
+// =============================================================================
+// Private Study Plan Tracker — generic workbook/JSON importer (no personal data
+// in repo; syllabus + progress live strictly in localStorage + private Firebase)
+// =============================================================================
+class StudyPlanTracker {
+  static STATUS_CYCLE = ["Not started", "Pass 1", "Pass 2", "Recalled", "Done"];
+
+  constructor(app) {
+    this.app = app;
+    this.plan = this._loadLocalPlan();
+    this.selectedPhase = "all";
+    this.selectedStatus = "all";
+    this.searchQuery = "";
+    this._bound = false;
+  }
+
+  _loadLocalPlan() {
+    const raw = this.app.loadFromStorage(CONFIG.STORAGE_KEYS.STUDY_PLAN);
+    return raw && Array.isArray(raw.items) ? raw : null;
+  }
+
+  _defaultSettings() {
+    return {
+      startDate: this.app.getDateString(new Date()),
+      partTimeDate: this.app.getDateString(new Date()),
+      fullTimeHrs: 8,
+      weekdayHrs: 2,
+      sundayHrs: 8,
+      revisionHrsPerPhase: 8,
+      multNew: 3.4,
+      multRefresh: 2.0,
+      multQuick: 1.5,
+    };
+  }
+
+  _esc(text = "") {
+    return String(text ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  _toIsoDate(val, fallback = "") {
+    if (!val && val !== 0) return fallback;
+    if (typeof val === "number" && Number.isFinite(val)) {
+      const ms = Math.round((val - 25569) * 86400 * 1000);
+      const d = new Date(ms);
+      if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    }
+    const str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    const parsed = new Date(str);
+    if (!Number.isNaN(parsed.getTime())) {
+      const y = parsed.getFullYear();
+      const m = String(parsed.getMonth() + 1).padStart(2, "0");
+      const d = String(parsed.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    return fallback;
+  }
+
+  _fmtShortDate(iso) {
+    if (!iso) return "—";
+    const d = this.app.parseDateKey(iso);
+    if (!d || Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  }
+
+  _num(val, fallback = 0) {
+    if (typeof val === "number" && Number.isFinite(val)) return val;
+    const cleaned = String(val ?? "").replace(/[^0-9.-]/g, "");
+    const n = parseFloat(cleaned);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  _multiplierForType(typeStr, settings) {
+    const t = String(typeStr || "New").toLowerCase();
+    if (t.includes("refresh")) return Number(settings.multRefresh ?? 2.0);
+    if (t.includes("quick")) return Number(settings.multQuick ?? 1.5);
+    return Number(settings.multNew ?? 3.4);
+  }
+
+  _dailyCapacityForDate(dateObj, settings) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    const iso = `${y}-${m}-${d}`;
+    if (settings.partTimeDate && iso < settings.partTimeDate) {
+      return Math.max(0, Number(settings.fullTimeHrs) || 0);
+    }
+    return dateObj.getDay() === 0
+      ? Math.max(0, Number(settings.sundayHrs) || 0)
+      : Math.max(0, Number(settings.weekdayHrs) || 0);
+  }
+
+  computeMetrics(plan = this.plan) {
+    if (!plan || !Array.isArray(plan.items)) return null;
+    const settings = { ...this._defaultSettings(), ...(plan.settings || {}) };
+    const phaseMetaMap = new Map();
+    (plan.phases || []).forEach((p) => {
+      phaseMetaMap.set(String(p.id), p);
+    });
+
+    const phaseOrder = [];
+    const seenPhases = new Set();
+    const addPhase = (id, name, resource = "", scope = "") => {
+      const key = String(id || "1");
+      if (!seenPhases.has(key)) {
+        seenPhases.add(key);
+        phaseOrder.push({ id: key, name: name || `Phase ${key}`, resource, scope });
+      }
+    };
+    (plan.phases || []).forEach((p) => addPhase(p.id, p.name, p.resource, p.scope));
+    plan.items.forEach((it) => {
+      const key = String(it.phase || "1");
+      const meta = phaseMetaMap.get(key);
+      addPhase(key, meta?.name || it.series || `Phase ${key}`, meta?.resource || "", meta?.scope || "");
+    });
+
+    const phaseStats = new Map();
+    phaseOrder.forEach((p) => {
+      phaseStats.set(p.id, {
+        ...p,
+        totalItems: 0,
+        doneItems: 0,
+        rawHrs: 0,
+        studyHrs: 0,
+        revisionHrs: Math.max(0, Number(settings.revisionHrsPerPhase) || 0),
+        totalHrs: 0,
+        cumStartHrs: 0,
+        cumEndHrs: 0,
+        plannedStart: "",
+        plannedEnd: "",
+      });
+    });
+
+    const enrichedItems = plan.items.map((item, idx) => {
+      const phaseKey = String(item.phase || "1");
+      const rawHrs = Math.max(0, Number(item.rawHrs) || 0);
+      const inPlan = item.inPlan !== false;
+      const mult = this._multiplierForType(item.type, settings);
+      const studyHrs = inPlan ? rawHrs * mult : 0;
+      const status = StudyPlanTracker.STATUS_CYCLE.includes(item.status) ? item.status : "Not started";
+      const ps = phaseStats.get(phaseKey);
+      if (ps && inPlan) {
+        ps.totalItems += 1;
+        if (status === "Done") ps.doneItems += 1;
+        ps.rawHrs += rawHrs;
+        ps.studyHrs += studyHrs;
+      }
+      return { ...item, id: item.id || `sp-${idx + 1}`, phase: phaseKey, rawHrs, mult, studyHrs, inPlan, status };
+    });
+
+    let runningHrs = 0;
+    phaseOrder.forEach((p) => {
+      const ps = phaseStats.get(p.id);
+      ps.cumStartHrs = runningHrs;
+      ps.totalHrs = ps.studyHrs + (ps.totalItems > 0 ? ps.revisionHrs : 0);
+      runningHrs += ps.totalHrs;
+      ps.cumEndHrs = runningHrs;
+    });
+
+    const startIso = this._toIsoDate(settings.startDate, this.app.getDateString(new Date()));
+    const todayIso = this.app.getDateString(new Date());
+    const startDate = this.app.parseDateKey(startIso) || new Date();
+    const totalNeededHrs = runningHrs;
+
+    const itemTargets = new Map();
+    phaseOrder.forEach((p) => {
+      const ps = phaseStats.get(p.id);
+      let phaseRunning = ps.cumStartHrs;
+      enrichedItems.forEach((it) => {
+        if (it.phase !== p.id || !it.inPlan) return;
+        phaseRunning += it.studyHrs;
+        itemTargets.set(it.id, phaseRunning);
+      });
+    });
+
+    const dateForThreshold = (hrsThreshold) => {
+      if (hrsThreshold <= 0) return startIso;
+      const cursor = new Date(startDate);
+      let cum = 0;
+      for (let i = 0; i < 1500; i++) {
+        cum += this._dailyCapacityForDate(cursor, settings);
+        if (cum >= hrsThreshold - 1e-6) {
+          const y = cursor.getFullYear();
+          const m = String(cursor.getMonth() + 1).padStart(2, "0");
+          const d = String(cursor.getDate()).padStart(2, "0");
+          return `${y}-${m}-${d}`;
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      return "";
+    };
+
+    let plannedHrsToDate = 0;
+    if (startIso <= todayIso) {
+      const cursor = new Date(startDate);
+      for (let i = 0; i < 1500; i++) {
+        const y = cursor.getFullYear();
+        const m = String(cursor.getMonth() + 1).padStart(2, "0");
+        const d = String(cursor.getDate()).padStart(2, "0");
+        const iso = `${y}-${m}-${d}`;
+        if (iso > todayIso) break;
+        plannedHrsToDate += this._dailyCapacityForDate(cursor, settings);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+
+    const phasesOut = phaseOrder.map((p) => {
+      const ps = phaseStats.get(p.id);
+      const startH = ps.cumStartHrs + 0.0001;
+      return {
+        ...ps,
+        pct: ps.totalItems > 0 ? Math.round((ps.doneItems / ps.totalItems) * 100) : 0,
+        plannedStart: ps.totalHrs > 0 ? dateForThreshold(startH) : "",
+        plannedEnd: ps.totalHrs > 0 ? dateForThreshold(ps.cumEndHrs) : "",
+      };
+    });
+
+    const itemsOut = enrichedItems.map((it) => ({
+      ...it,
+      plannedDate: it.inPlan ? dateForThreshold(itemTargets.get(it.id) || 0) : "",
+    }));
+
+    const inPlanItems = itemsOut.filter((it) => it.inPlan);
+    const doneItems = inPlanItems.filter((it) => it.status === "Done");
+    const doneStudyHrs = doneItems.reduce((sum, it) => sum + it.studyHrs, 0);
+    const dailyLogHrs = (plan.dailyLog || []).reduce((sum, row) => sum + (Number(row.actualHrs) || 0), 0);
+    const loggedHrs = dailyLogHrs > 0 ? dailyLogHrs : doneStudyHrs;
+    const upNext = inPlanItems.find((it) => it.status !== "Done") || null;
+
+    return {
+      settings,
+      phases: phasesOut,
+      items: itemsOut,
+      totals: {
+        totalItems: inPlanItems.length,
+        doneItems: doneItems.length,
+        pct: inPlanItems.length ? Math.round((doneItems.length / inPlanItems.length) * 100) : 0,
+        totalHrs: totalNeededHrs,
+        doneStudyHrs,
+        loggedHrs,
+        plannedHrsToDate,
+        aheadBehindHrs: loggedHrs - plannedHrsToDate,
+        projectedFinishDate: totalNeededHrs > 0 ? dateForThreshold(totalNeededHrs) : "",
+      },
+      upNext,
+    };
+  }
+
+  setPlan(plan, { syncCloud = true } = {}) {
+    this.plan = plan && Array.isArray(plan.items) ? { ...plan, updatedAt: Number(plan.updatedAt) || Date.now() } : null;
+    if (this.plan) {
+      if (syncCloud) {
+        this.app.saveToStorage(CONFIG.STORAGE_KEYS.STUDY_PLAN, this.plan);
+      } else {
+        try { localStorage.setItem(CONFIG.STORAGE_KEYS.STUDY_PLAN, JSON.stringify(this.plan)); } catch (_) {}
+      }
+    }
+    this.renderUpNextStrip();
+    this.renderModal();
+  }
+
+  clearPlan({ syncCloud = true } = {}) {
+    this.plan = null;
+    if (syncCloud) {
+      this.app.saveToStorage(CONFIG.STORAGE_KEYS.STUDY_PLAN, null);
+    } else {
+      try { localStorage.removeItem(CONFIG.STORAGE_KEYS.STUDY_PLAN); } catch (_) {}
+    }
+    this.renderUpNextStrip();
+    this.renderModal();
+  }
+
+  parseWorkbook(arrayBuffer) {
+    if (!window.XLSX) {
+      throw new Error("Spreadsheet library is still loading. Please try again in a second.");
+    }
+    const wb = window.XLSX.read(arrayBuffer, { type: "array", cellDates: false });
+    const findSheet = (pattern) => {
+      const name = wb.SheetNames.find((n) => pattern.test(n));
+      return name ? wb.Sheets[name] : null;
+    };
+    const toRows = (ws) => (ws ? window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" }) : []);
+
+    const settings = this._defaultSettings();
+    let title = "Study Plan Tracker";
+    const settingsRows = toRows(findSheet(/setting/i));
+    settingsRows.forEach((row) => {
+      const label = String(row?.[0] ?? "").trim().toLowerCase();
+      const val = row?.[1];
+      if (!label) return;
+      if (label.includes("plan start date")) settings.startDate = this._toIsoDate(val, settings.startDate);
+      else if (label.includes("part-time schedule starts")) settings.partTimeDate = this._toIsoDate(val, settings.partTimeDate);
+      else if (label.includes("full-time study hrs")) settings.fullTimeHrs = this._num(val, settings.fullTimeHrs);
+      else if (label.includes("mon to sat") || label.includes("weekday")) settings.weekdayHrs = this._num(val, settings.weekdayHrs);
+      else if (label.includes("sunday")) settings.sundayHrs = this._num(val, settings.sundayHrs);
+      else if (label.includes("revision hrs")) settings.revisionHrsPerPhase = this._num(val, settings.revisionHrsPerPhase);
+      else if (label.includes("multiplier") && label.includes("new")) settings.multNew = this._num(val, settings.multNew);
+      else if (label.includes("multiplier") && label.includes("refresh")) settings.multRefresh = this._num(val, settings.multRefresh);
+      else if (label.includes("multiplier") && label.includes("quick")) settings.multQuick = this._num(val, settings.multQuick);
+    });
+
+    const phases = [];
+    const planRows = toRows(findSheet(/^plan$/i) || findSheet(/plan|phase/i));
+    if (planRows.length && String(planRows[0]?.[0] || "").trim()) {
+      title = String(planRows[0][0]).trim();
+    }
+    const planHeaderIdx = planRows.findIndex((r) =>
+      r.some((c) => /^phase$/i.test(String(c || "").trim()))
+    );
+    if (planHeaderIdx >= 0) {
+      const hdr = planRows[planHeaderIdx].map((c) => String(c || "").trim().toLowerCase());
+      const colId = hdr.findIndex((h) => h === "#" || h === "id" || h === "no");
+      const colName = hdr.findIndex((h) => h.includes("phase"));
+      const colRes = hdr.findIndex((h) => h.includes("resource"));
+      const colScope = hdr.findIndex((h) => h.includes("cover") || h.includes("scope") || h.includes("topic"));
+      for (let i = planHeaderIdx + 1; i < planRows.length; i++) {
+        const r = planRows[i];
+        const rawId = colId >= 0 ? String(r[colId] ?? "").trim() : "";
+        const name = colName >= 0 ? String(r[colName] ?? "").trim() : "";
+        if (!rawId || !/^\d+$/.test(rawId) || /^total$/i.test(name)) continue;
+        phases.push({
+          id: rawId,
+          name: name || `Phase ${rawId}`,
+          resource: colRes >= 0 ? String(r[colRes] ?? "").trim() : "",
+          scope: colScope >= 0 ? String(r[colScope] ?? "").trim() : "",
+        });
+      }
+    }
+
+    const itemsSheet = findSheet(/lecture|item|syllabus|task|module/i) || wb.Sheets[wb.SheetNames[0]];
+    const itemRows = toRows(itemsSheet);
+    const hdrIdx = itemRows.findIndex((r) =>
+      r.some((c) => /topic|lecture|title/i.test(String(c || "").trim()))
+    );
+    if (hdrIdx < 0) {
+      throw new Error("Could not find a header row with a Topic / Lecture column.");
+    }
+    const hdr = itemRows[hdrIdx].map((c) => String(c || "").trim().toLowerCase());
+    const findCol = (re) => hdr.findIndex((h) => re.test(h));
+    const cPhase = findCol(/^phase$/);
+    const cSeries = findCol(/series|course|source/);
+    const cNum = findCol(/lecture|video|number|^#$|slot/);
+    const cTopic = findCol(/topic|title|name/);
+    const cRawHrs = findCol(/raw\s*h|hours|hrs|duration/);
+    const cType = findCol(/^type$/);
+    const cInPlan = findCol(/in\s*plan|include/);
+    const cStatus = findCol(/status/);
+    const cDoneDate = findCol(/date\s*done|completed/);
+    const cNotes = findCol(/note/);
+
+    const items = [];
+    for (let i = hdrIdx + 1; i < itemRows.length; i++) {
+      const r = itemRows[i];
+      const topic = cTopic >= 0 ? String(r[cTopic] ?? "").trim() : "";
+      if (!topic) continue;
+      const inPlanRaw = cInPlan >= 0 ? String(r[cInPlan] ?? "Yes").trim().toLowerCase() : "yes";
+      const inPlan = !(inPlanRaw === "no" || inPlanRaw === "false" || inPlanRaw === "0");
+      const rawStatus = cStatus >= 0 ? String(r[cStatus] ?? "").trim() : "Not started";
+      const status = StudyPlanTracker.STATUS_CYCLE.find((s) => s.toLowerCase() === rawStatus.toLowerCase()) || "Not started";
+      items.push({
+        id: `sp-${items.length + 1}`,
+        phase: cPhase >= 0 && String(r[cPhase] ?? "").trim() ? String(r[cPhase]).trim() : "1",
+        series: cSeries >= 0 ? String(r[cSeries] ?? "").trim() : "",
+        lecture: cNum >= 0 ? String(r[cNum] ?? "").trim() : "",
+        topic,
+        rawHrs: cRawHrs >= 0 ? this._num(r[cRawHrs], 1) : 1,
+        type: cType >= 0 && String(r[cType] ?? "").trim() ? String(r[cType]).trim() : "New",
+        inPlan,
+        status,
+        dateDone: cDoneDate >= 0 ? this._toIsoDate(r[cDoneDate], "") : "",
+        notes: cNotes >= 0 ? String(r[cNotes] ?? "").trim() : "",
+      });
+    }
+
+    if (!items.length) {
+      throw new Error("No study items were found in the selected file.");
+    }
+
+    const dailyLog = [];
+    const logRows = toRows(findSheet(/daily\s*log|log/i));
+    const logHdrIdx = logRows.findIndex((r) => r.some((c) => /actual\s*h/i.test(String(c || "").trim())));
+    if (logHdrIdx >= 0) {
+      const lhdr = logRows[logHdrIdx].map((c) => String(c || "").trim().toLowerCase());
+      const lDate = lhdr.findIndex((h) => h.includes("date"));
+      const lActual = lhdr.findIndex((h) => h.includes("actual"));
+      const lNote = lhdr.findIndex((h) => h.includes("note"));
+      for (let i = logHdrIdx + 1; i < logRows.length; i++) {
+        const r = logRows[i];
+        const actualHrs = lActual >= 0 ? this._num(r[lActual], 0) : 0;
+        if (actualHrs <= 0) continue;
+        dailyLog.push({
+          date: lDate >= 0 ? this._toIsoDate(r[lDate], "") : "",
+          actualHrs,
+          note: lNote >= 0 ? String(r[lNote] ?? "").trim() : "",
+        });
+      }
+    }
+
+    return {
+      title,
+      settings,
+      phases,
+      items,
+      dailyLog,
+      updatedAt: Date.now(),
+    };
+  }
+
+  _showStatus(msg, kind = "ok") {
+    const el = this.app.elements["study-plan-status"] || document.getElementById("study-plan-status");
+    if (!el) return;
+    el.textContent = msg;
+    el.className = `sp-status-banner ${kind === "err" ? "sp-err" : "sp-ok"}`;
+    el.style.display = "block";
+    if (this._statusTimer) clearTimeout(this._statusTimer);
+    this._statusTimer = setTimeout(() => { el.style.display = "none"; }, 4200);
+  }
+
+  _persistMutation() {
+    if (!this.plan) return;
+    this.plan.updatedAt = Date.now();
+    this.app.saveToStorage(CONFIG.STORAGE_KEYS.STUDY_PLAN, this.plan);
+    this.renderUpNextStrip();
+    this.renderModal();
+  }
+
+  cycleStatus(itemId) {
+    if (!this.plan) return;
+    const item = this.plan.items.find((it) => it.id === itemId);
+    if (!item) return;
+    const idx = StudyPlanTracker.STATUS_CYCLE.indexOf(item.status || "Not started");
+    const next = StudyPlanTracker.STATUS_CYCLE[(idx + 1) % StudyPlanTracker.STATUS_CYCLE.length];
+    item.status = next;
+    item.dateDone = next === "Done" ? this.app.getDateString(new Date()) : "";
+    this._persistMutation();
+  }
+
+  markDone(itemId) {
+    if (!this.plan) return;
+    const item = this.plan.items.find((it) => it.id === itemId);
+    if (!item) return;
+    item.status = "Done";
+    item.dateDone = this.app.getDateString(new Date());
+    this._persistMutation();
+  }
+
+  toggleInPlan(itemId) {
+    if (!this.plan) return;
+    const item = this.plan.items.find((it) => it.id === itemId);
+    if (!item) return;
+    item.inPlan = item.inPlan === false;
+    this._persistMutation();
+  }
+
+  updateNote(itemId, note) {
+    if (!this.plan) return;
+    const item = this.plan.items.find((it) => it.id === itemId);
+    if (!item) return;
+    const cleaned = String(note ?? "").trim();
+    if ((item.notes || "") === cleaned) return;
+    item.notes = cleaned;
+    this.plan.updatedAt = Date.now();
+    this.app.saveToStorage(CONFIG.STORAGE_KEYS.STUDY_PLAN, this.plan);
+  }
+
+  startTimerForItem(itemId) {
+    const metrics = this.computeMetrics();
+    const item = metrics?.items?.find((it) => it.id === itemId) || metrics?.upNext;
+    if (!item) return;
+    if (this.app.stopwatch?.isRunning) {
+      this._showStatus("Stop the current active timer before starting another item.", "err");
+      return;
+    }
+    const prefix = [item.series, item.lecture].filter(Boolean).join(" #");
+    const taskLabel = prefix ? `${prefix} — ${item.topic}` : item.topic;
+    const inputEl = this.app.elements["task-input"] || document.getElementById("task-input");
+    if (inputEl) inputEl.value = taskLabel.slice(0, 50);
+    this.app.stopwatch.start(taskLabel.slice(0, 80), {
+      category: "Study / Skill Development",
+      subcategory: item.series || `Phase ${item.phase}`,
+      description: taskLabel,
+      studyPlanItemId: item.id,
+    });
+    this.closeModal();
+  }
+
+  exportBackup() {
+    if (!this.plan) return;
+    const blob = new Blob([JSON.stringify(this.plan, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `study-plan-backup-${this.app.getDateString(new Date())}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  renderUpNextStrip() {
+    const bar = this.app.elements["study-plan-upnext-bar"] || document.getElementById("study-plan-upnext-bar");
+    const textEl = this.app.elements["study-plan-upnext-text"] || document.getElementById("study-plan-upnext-text");
+    if (!bar || !textEl) return;
+    const metrics = this.computeMetrics();
+    if (!metrics || !metrics.upNext) {
+      bar.style.display = "none";
+      return;
+    }
+    const next = metrics.upNext;
+    const prefix = [next.series, next.lecture].filter(Boolean).join(" ");
+    textEl.textContent = prefix ? `${prefix}: ${next.topic}` : next.topic;
+    bar.dataset.itemId = next.id;
+    bar.style.display = "flex";
+  }
+
+  _hydrateSettingsInputs(settings) {
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val ?? "";
+    };
+    setVal("sp-set-start", settings.startDate);
+    setVal("sp-set-parttime", settings.partTimeDate);
+    setVal("sp-set-full-hrs", settings.fullTimeHrs);
+    setVal("sp-set-wk-hrs", settings.weekdayHrs);
+    setVal("sp-set-sun-hrs", settings.sundayHrs);
+    setVal("sp-set-rev-hrs", settings.revisionHrsPerPhase);
+    setVal("sp-set-mult-new", settings.multNew);
+    setVal("sp-set-mult-refresh", settings.multRefresh);
+    setVal("sp-set-mult-quick", settings.multQuick);
+  }
+
+  renderModal() {
+    const titleEl = this.app.elements["study-plan-title"] || document.getElementById("study-plan-title");
+    const emptyEl = this.app.elements["study-plan-empty"] || document.getElementById("study-plan-empty");
+    const bodyEl = this.app.elements["study-plan-body"] || document.getElementById("study-plan-body");
+    const exportBtn = this.app.elements["study-plan-export-btn"] || document.getElementById("study-plan-export-btn");
+    const settingsBtn = this.app.elements["study-plan-settings-btn"] || document.getElementById("study-plan-settings-btn");
+    if (!emptyEl || !bodyEl) return;
+
+    const metrics = this.computeMetrics();
+    if (!metrics) {
+      if (titleEl) titleEl.textContent = "Study Plan Tracker";
+      emptyEl.style.display = "block";
+      bodyEl.style.display = "none";
+      if (exportBtn) exportBtn.style.display = "none";
+      if (settingsBtn) settingsBtn.style.display = "none";
+      return;
+    }
+
+    if (titleEl) titleEl.textContent = this.plan.title || "Study Plan Tracker";
+    emptyEl.style.display = "none";
+    bodyEl.style.display = "flex";
+    bodyEl.style.flexDirection = "column";
+    bodyEl.style.gap = "0.85rem";
+    if (exportBtn) exportBtn.style.display = "inline-flex";
+    if (settingsBtn) settingsBtn.style.display = "inline-flex";
+    this._hydrateSettingsInputs(metrics.settings);
+
+    const kpiEl = this.app.elements["study-plan-kpis"] || document.getElementById("study-plan-kpis");
+    if (kpiEl) {
+      const ab = metrics.totals.aheadBehindHrs;
+      const abStr = `${ab >= 0 ? "+" : ""}${ab.toFixed(1)}h`;
+      const abColor = ab >= 0 ? "#86efac" : "#fca5a5";
+      kpiEl.innerHTML = [
+        `<div class="sp-kpi"><div class="sp-kpi-label">Items Done</div><div class="sp-kpi-value">${metrics.totals.doneItems} / ${metrics.totals.totalItems}</div><div class="sp-kpi-sub">${metrics.totals.totalHrs.toFixed(1)}h total plan</div></div>`,
+        `<div class="sp-kpi"><div class="sp-kpi-label">Progress</div><div class="sp-kpi-value">${metrics.totals.pct}%</div><div class="sp-kpi-sub">${metrics.totals.loggedHrs.toFixed(1)}h logged / done</div></div>`,
+        `<div class="sp-kpi"><div class="sp-kpi-label">Ahead / Behind</div><div class="sp-kpi-value" style="color:${abColor};">${abStr}</div><div class="sp-kpi-sub">${metrics.totals.plannedHrsToDate.toFixed(1)}h planned to date</div></div>`,
+        `<div class="sp-kpi"><div class="sp-kpi-label">Projected Finish</div><div class="sp-kpi-value" style="font-size:1.05rem;">${this._esc(this._fmtShortDate(metrics.totals.projectedFinishDate))}</div><div class="sp-kpi-sub">${metrics.settings.weekdayHrs}h wk / ${metrics.settings.sundayHrs}h Sun</div></div>`,
+      ].join("");
+    }
+
+    const nextCard = this.app.elements["study-plan-upnext-card"] || document.getElementById("study-plan-upnext-card");
+    if (nextCard) {
+      if (metrics.upNext) {
+        const n = metrics.upNext;
+        const label = [n.series, n.lecture].filter(Boolean).join(" #");
+        nextCard.innerHTML =
+          `<div>` +
+          `<div class="sp-upnext-title"><span class="sp-upnext-pill" style="margin-right:8px;">UP NEXT</span>${this._esc(n.topic)}</div>` +
+          `<div class="sp-upnext-meta">${this._esc(label || `Phase ${n.phase}`)} · ${n.studyHrs.toFixed(1)}h est. (${this._esc(n.type)}) · Target: ${this._esc(this._fmtShortDate(n.plannedDate))}</div>` +
+          `</div>` +
+          `<div class="sp-upnext-btns">` +
+          `<button class="btn btn-success sp-mini-btn" data-sp-start="${this._esc(n.id)}" type="button"><i class="fas fa-play"></i> Start</button>` +
+          `<button class="btn btn-primary sp-mini-btn" data-sp-done="${this._esc(n.id)}" type="button"><i class="fas fa-check"></i> Mark Done</button>` +
+          `</div>`;
+        nextCard.style.display = "flex";
+      } else {
+        nextCard.style.display = "none";
+      }
+    }
+
+    const phasesEl = this.app.elements["study-plan-phases"] || document.getElementById("study-plan-phases");
+    if (phasesEl) {
+      phasesEl.innerHTML = metrics.phases
+        .map((p) => {
+          const active = this.selectedPhase === p.id ? " active" : "";
+          return `<div class="sp-phase-chip${active}" data-sp-phase="${this._esc(p.id)}">` +
+            `<div class="sp-phase-chip-head"><span>${this._esc(p.id)}. ${this._esc(p.name)}</span><span>${p.pct}%</span></div>` +
+            `<div class="sp-phase-chip-sub">${p.doneItems}/${p.totalItems} · ${p.totalHrs.toFixed(1)}h · ${this._esc(this._fmtShortDate(p.plannedEnd))}</div>` +
+            `<div class="sp-phase-bar"><div class="sp-phase-bar-fill" style="width:${p.pct}%"></div></div>` +
+            `</div>`;
+        })
+        .join("");
+    }
+    const phaseSelect = this.app.elements["study-plan-phase-filter"] || document.getElementById("study-plan-phase-filter");
+    if (phaseSelect) {
+      const current = this.selectedPhase;
+      phaseSelect.innerHTML =
+        `<option value="all">All phases</option>` +
+        metrics.phases.map((p) => `<option value="${this._esc(p.id)}">${this._esc(p.id)}. ${this._esc(p.name)}</option>`).join("");
+      phaseSelect.value = current;
+    }
+
+    const tbody = this.app.elements["study-plan-tbody"] || document.getElementById("study-plan-tbody");
+    if (tbody) {
+      const q = this.searchQuery.trim().toLowerCase();
+      const rows = metrics.items.filter((it) => {
+        if (this.selectedPhase !== "all" && it.phase !== this.selectedPhase) return false;
+        if (this.selectedStatus === "pending" && it.status === "Done") return false;
+        if (this.selectedStatus === "Done" && it.status !== "Done") return false;
+        if (q) {
+          const hay = `${it.phase} ${it.series} ${it.lecture} ${it.topic} ${it.notes}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      tbody.innerHTML = rows.length
+        ? rows.map((it, idx) => {
+            const trCls = [
+              it.status === "Done" ? "sp-row-done" : "",
+              !it.inPlan ? "sp-row-excluded" : "",
+            ].filter(Boolean).join(" ");
+            return `<tr class="${trCls}" data-sp-id="${this._esc(it.id)}">` +
+              `<td class="sp-num">${idx + 1}</td>` +
+              `<td class="sp-series-cell">${this._esc(it.series || `Phase ${it.phase}`)}${it.lecture ? ` · ${this._esc(it.lecture)}` : ""}</td>` +
+              `<td><span class="sp-topic-main">${this._esc(it.topic)}</span><span class="sp-topic-type">${this._esc(it.type)}</span></td>` +
+              `<td class="sp-num">${it.inPlan ? it.studyHrs.toFixed(1) : "—"}</td>` +
+              `<td class="sp-num">${it.inPlan ? this._esc(this._fmtShortDate(it.plannedDate)) : "Skipped"}</td>` +
+              `<td><button class="sp-status-btn" type="button" data-sp-cycle="${this._esc(it.id)}" data-status="${this._esc(it.status)}">${this._esc(it.status)}</button></td>` +
+              `<td><input class="sp-note-input" type="text" value="${this._esc(it.notes || "")}" data-sp-note="${this._esc(it.id)}" placeholder="Add note..." /></td>` +
+              `<td><div style="display:inline-flex;gap:4px;">` +
+              `<button class="btn sp-mini-btn" type="button" data-sp-start="${this._esc(it.id)}" title="Start timer"><i class="fas fa-play"></i></button>` +
+              `<button class="btn sp-mini-btn" type="button" data-sp-toggle-plan="${this._esc(it.id)}" title="${it.inPlan ? "Exclude from plan" : "Include in plan"}"><i class="fas ${it.inPlan ? "fa-eye" : "fa-eye-slash"}"></i></button>` +
+              `</div></td>` +
+              `</tr>`;
+          }).join("")
+        : `<tr><td colspan="8" style="text-align:center;color:var(--text-secondary);padding:1.4rem;">No matching items.</td></tr>`;
+    }
+  }
+
+  openModal() {
+    this.app.cloudManager?.closePipelineMenu?.();
+    const modal = this.app.elements["study-plan-modal"] || document.getElementById("study-plan-modal");
+    if (!modal) return;
+    this.renderModal();
+    modal.style.display = "flex";
+  }
+
+  closeModal() {
+    const modal = this.app.elements["study-plan-modal"] || document.getElementById("study-plan-modal");
+    if (modal) modal.style.display = "none";
+  }
+
+  bindEvents() {
+    if (this._bound) return;
+    this._bound = true;
+
+    const modal = this.app.elements["study-plan-modal"] || document.getElementById("study-plan-modal");
+    const fileInput = this.app.elements["study-plan-import-file"] || document.getElementById("study-plan-import-file");
+    const triggerImport = () => fileInput?.click();
+
+    document.getElementById("open-study-plan-btn")?.addEventListener("click", () => this.openModal());
+    document.getElementById("study-plan-upnext-open-btn")?.addEventListener("click", () => this.openModal());
+    document.getElementById("study-plan-upnext-start-btn")?.addEventListener("click", () => {
+      const bar = document.getElementById("study-plan-upnext-bar");
+      this.startTimerForItem(bar?.dataset?.itemId || "");
+    });
+    document.getElementById("close-study-plan-modal")?.addEventListener("click", () => this.closeModal());
+    document.getElementById("close-study-plan-footer-btn")?.addEventListener("click", () => this.closeModal());
+    modal?.addEventListener("click", (e) => { if (e.target === modal) this.closeModal(); });
+
+    document.getElementById("study-plan-import-btn")?.addEventListener("click", triggerImport);
+    document.getElementById("study-plan-empty-import-btn")?.addEventListener("click", triggerImport);
+    document.getElementById("study-plan-export-btn")?.addEventListener("click", () => this.exportBackup());
+    document.getElementById("study-plan-settings-btn")?.addEventListener("click", () => {
+      const panel = document.getElementById("study-plan-settings-panel");
+      if (panel) panel.style.display = panel.style.display === "none" ? "block" : "none";
+    });
+
+    document.getElementById("study-plan-save-settings-btn")?.addEventListener("click", () => {
+      if (!this.plan) return;
+      const g = (id) => document.getElementById(id)?.value;
+      this.plan.settings = {
+        startDate: g("sp-set-start") || this.plan.settings?.startDate,
+        partTimeDate: g("sp-set-parttime") || this.plan.settings?.partTimeDate,
+        fullTimeHrs: this._num(g("sp-set-full-hrs"), 8),
+        weekdayHrs: this._num(g("sp-set-wk-hrs"), 2),
+        sundayHrs: this._num(g("sp-set-sun-hrs"), 8),
+        revisionHrsPerPhase: this._num(g("sp-set-rev-hrs"), 8),
+        multNew: this._num(g("sp-set-mult-new"), 3.4),
+        multRefresh: this._num(g("sp-set-mult-refresh"), 2.0),
+        multQuick: this._num(g("sp-set-mult-quick"), 1.5),
+      };
+      this._persistMutation();
+      const panel = document.getElementById("study-plan-settings-panel");
+      if (panel) panel.style.display = "none";
+      this._showStatus("Schedule settings updated.", "ok");
+    });
+
+    document.getElementById("study-plan-clear-btn")?.addEventListener("click", () => {
+      if (!confirm("Remove this study plan from your account and browser?")) return;
+      this.clearPlan();
+      const panel = document.getElementById("study-plan-settings-panel");
+      if (panel) panel.style.display = "none";
+      this._showStatus("Study plan removed.", "ok");
+    });
+
+    fileInput?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      try {
+        if (/\.json$/i.test(file.name)) {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          if (!parsed || !Array.isArray(parsed.items)) throw new Error("Invalid JSON backup format.");
+          this.setPlan(parsed);
+          this._showStatus(`Imported ${parsed.items.length} items privately into your account.`, "ok");
+        } else {
+          const buf = await file.arrayBuffer();
+          const parsed = this.parseWorkbook(buf);
+          this.setPlan(parsed);
+          this._showStatus(
+            `Imported ${parsed.items.length} items (multipliers: New ${parsed.settings.multNew}x / Refresh ${parsed.settings.multRefresh}x / Quick ${parsed.settings.multQuick}x).`,
+            "ok"
+          );
+        }
+      } catch (err) {
+        this._showStatus(err?.message || "Import failed.", "err");
+      }
+    });
+
+    document.getElementById("study-plan-search")?.addEventListener("input", (e) => {
+      this.searchQuery = e.target.value || "";
+      this.renderModal();
+    });
+    document.getElementById("study-plan-phase-filter")?.addEventListener("change", (e) => {
+      this.selectedPhase = e.target.value || "all";
+      this.renderModal();
+    });
+    document.getElementById("study-plan-status-filter")?.addEventListener("change", (e) => {
+      this.selectedStatus = e.target.value || "all";
+      this.renderModal();
+    });
+
+    modal?.addEventListener("click", (e) => {
+      const cycleBtn = e.target.closest("[data-sp-cycle]");
+      if (cycleBtn) { this.cycleStatus(cycleBtn.dataset.spCycle); return; }
+      const doneBtn = e.target.closest("[data-sp-done]");
+      if (doneBtn) { this.markDone(doneBtn.dataset.spDone); return; }
+      const startBtn = e.target.closest("[data-sp-start]");
+      if (startBtn) { this.startTimerForItem(startBtn.dataset.spStart); return; }
+      const togglePlanBtn = e.target.closest("[data-sp-toggle-plan]");
+      if (togglePlanBtn) { this.toggleInPlan(togglePlanBtn.dataset.spTogglePlan); return; }
+      const phaseChip = e.target.closest("[data-sp-phase]");
+      if (phaseChip) {
+        const pid = phaseChip.dataset.spPhase;
+        this.selectedPhase = this.selectedPhase === pid ? "all" : pid;
+        this.renderModal();
+      }
+    });
+
+    modal?.addEventListener("change", (e) => {
+      if (e.target.matches("[data-sp-note]")) {
+        this.updateNote(e.target.dataset.spNote, e.target.value);
+      }
+    });
+  }
+}
+
 window.app = new DisciplineTracker();
 document.addEventListener("DOMContentLoaded", () =>
   window.app.initialize(),
@@ -13865,6 +14727,7 @@ document.addEventListener("visibilitychange", () => {
     if (window.app.trainerEngine)
       window.app.trainerEngine.syncMissionFromRoadmap({ rebuild: true });
     if (window.app.flowEngine) window.app.flowEngine.refresh();
+    if (window.app.studyPlanTracker) window.app.studyPlanTracker.renderUpNextStrip();
     if (window.app.masterMessage) window.app.masterMessage.render();
   }
 });
