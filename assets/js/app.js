@@ -14242,9 +14242,10 @@ class StudyPlanTracker {
     if (planRows.length && String(planRows[0]?.[0] || "").trim()) {
       title = String(planRows[0][0]).trim();
     }
-    const planHeaderIdx = planRows.findIndex((r) =>
-      r.some((c) => /^phase$/i.test(String(c || "").trim()))
-    );
+    const planHeaderIdx = planRows.findIndex((r) => {
+      const cells = (r || []).map((c) => String(c || "").trim()).filter(Boolean);
+      return cells.length >= 3 && cells.some((c) => /^phase$/i.test(c));
+    });
     if (planHeaderIdx >= 0) {
       const hdr = planRows[planHeaderIdx].map((c) => String(c || "").trim().toLowerCase());
       const colId = hdr.findIndex((h) => h === "#" || h === "id" || h === "no");
@@ -14267,24 +14268,39 @@ class StudyPlanTracker {
 
     const itemsSheet = findSheet(/lecture|item|syllabus|task|module/i) || wb.Sheets[wb.SheetNames[0]];
     const itemRows = toRows(itemsSheet);
-    const hdrIdx = itemRows.findIndex((r) =>
-      r.some((c) => /topic|lecture|title/i.test(String(c || "").trim()))
-    );
+    // Match the real multi-column table header row (never a 1-cell title row like "Lecture checklist")
+    let hdrIdx = itemRows.findIndex((r) => {
+      const cells = (r || []).map((c) => String(c || "").trim().toLowerCase()).filter(Boolean);
+      if (cells.length < 3) return false;
+      const hasTopic = cells.some((c) => /^(topic|title|name|lecture\s*name|item)$/i.test(c));
+      const hasSibling = cells.some((c) => /^(phase|series|course|status|type|raw\s*hrs|hours|hrs|duration|in\s*plan)$/i.test(c));
+      return hasTopic && hasSibling;
+    });
     if (hdrIdx < 0) {
-      throw new Error("Could not find a header row with a Topic / Lecture column.");
+      hdrIdx = itemRows.findIndex((r) => {
+        const cells = (r || []).map((c) => String(c || "").trim().toLowerCase()).filter(Boolean);
+        return cells.length >= 2 && cells.some((c) => /\b(topic|title|name)\b/i.test(c));
+      });
+    }
+    if (hdrIdx < 0) {
+      throw new Error("Could not find a table header row with a Topic column.");
     }
     const hdr = itemRows[hdrIdx].map((c) => String(c || "").trim().toLowerCase());
-    const findCol = (re) => hdr.findIndex((h) => re.test(h));
+    const findCol = (exactRe, fuzzyRe = null) => {
+      const exact = hdr.findIndex((h) => exactRe.test(h));
+      if (exact >= 0) return exact;
+      return fuzzyRe ? hdr.findIndex((h) => fuzzyRe.test(h)) : -1;
+    };
     const cPhase = findCol(/^phase$/);
-    const cSeries = findCol(/series|course|source/);
-    const cNum = findCol(/lecture|video|number|^#$|slot/);
-    const cTopic = findCol(/topic|title|name/);
-    const cRawHrs = findCol(/raw\s*h|hours|hrs|duration/);
+    const cSeries = findCol(/^series$|^course$|^source$/, /series|course|source/);
+    const cNum = findCol(/^lecture|^video|^#$|^slot$/, /lecture|video|number|^#$|slot/);
+    const cTopic = findCol(/^topic$|^title$|^name$/, /\b(topic|title|name)\b/);
+    const cRawHrs = findCol(/^raw\s*hrs?$|^hours?$|^hrs?$|^duration$/, /raw\s*h|hours|hrs|duration/);
     const cType = findCol(/^type$/);
-    const cInPlan = findCol(/in\s*plan|include/);
-    const cStatus = findCol(/status/);
-    const cDoneDate = findCol(/date\s*done|completed/);
-    const cNotes = findCol(/note/);
+    const cInPlan = findCol(/^in\s*plan$|^include$/, /in\s*plan|include/);
+    const cStatus = findCol(/^status$/, /status/);
+    const cDoneDate = findCol(/^date\s*done$|^completed$/, /date\s*done|completed/);
+    const cNotes = findCol(/^notes?$/, /note/);
 
     const items = [];
     for (let i = hdrIdx + 1; i < itemRows.length; i++) {
@@ -14316,7 +14332,10 @@ class StudyPlanTracker {
 
     const dailyLog = [];
     const logRows = toRows(findSheet(/daily\s*log|log/i));
-    const logHdrIdx = logRows.findIndex((r) => r.some((c) => /actual\s*h/i.test(String(c || "").trim())));
+    const logHdrIdx = logRows.findIndex((r) => {
+      const cells = (r || []).map((c) => String(c || "").trim().toLowerCase()).filter(Boolean);
+      return cells.length >= 3 && cells.some((c) => /actual\s*h/i.test(c));
+    });
     if (logHdrIdx >= 0) {
       const lhdr = logRows[logHdrIdx].map((c) => String(c || "").trim().toLowerCase());
       const lDate = lhdr.findIndex((h) => h.includes("date"));
