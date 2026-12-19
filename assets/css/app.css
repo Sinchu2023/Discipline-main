@@ -1,13 +1,13 @@
 :root {
-        --bg-dark: #070709;
-        --bg-darker: #040405;
-        --card-bg: #0f0f13;
-        --surface-elevated: #141419;
-        --surface-hover: #1a1a21;
-        --border: rgba(255, 255, 255, 0.075);
+        --bg-dark: #000000;
+        --bg-darker: #000000;
+        --card-bg: #050506;
+        --surface-elevated: #09090b;
+        --surface-hover: #101014;
+        --border: rgba(255, 255, 255, 0.062);
         --border-strong: rgba(255, 255, 255, 0.14);
-        --text-primary: #f2f2f5;
-        --text-secondary: #8c8c97;
+        --text-primary: #f4f4f6;
+        --text-secondary: #85858f;
         --text-accent: #ffffff;
         --success: #28a745;
         --warning: #ffc107;
@@ -16,11 +16,11 @@
         --info: #17a2b8;
         --purple: #6f42c1;
         --yellow: #ffcc00;
-        --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
-        --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
-        --motion-fast: 160ms;
-        --motion-base: 260ms;
-        --motion-slow: 440ms;
+        --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+        --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+        --motion-fast: 150ms;
+        --motion-base: 240ms;
+        --motion-slow: 420ms;
         --transition:
           color var(--motion-fast) var(--ease-smooth),
           background-color var(--motion-base) var(--ease-smooth),
@@ -28,8 +28,8 @@
           box-shadow var(--motion-base) var(--ease-smooth),
           opacity var(--motion-base) var(--ease-smooth),
           transform var(--motion-fast) var(--ease-smooth);
-        --shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
-        --shadow-hover: 0 16px 44px rgba(0, 0, 0, 0.68);
+        --shadow: 0 12px 36px rgba(0, 0, 0, 0.85);
+        --shadow-hover: 0 18px 48px rgba(0, 0, 0, 0.95);
       }
       * {
         margin: 0;
@@ -4619,10 +4619,10 @@ header {
   transform: scale(0.96) translateY(0);
 }
 
-/* ── Antigravity Obsidian Theme & Smooth Motion Layer ───────────────────── */
+/* ── Antigravity True-Black (OLED) & Ultra-Smooth Motion Layer ──────────── */
 html {
   color-scheme: dark;
-  background: #050507;
+  background: #000000;
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -4630,25 +4630,27 @@ html {
 }
 
 body {
-  background:
-    radial-gradient(ellipse 90% 50% at 50% -12%, rgba(255, 255, 255, 0.045), transparent 62%),
-    #060608;
+  background: #000000;
   color: var(--text-primary);
 }
 
-/* Thin obsidian scrollbars */
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+/* Ultra-subtle monochrome scrollbars everywhere */
+::-webkit-scrollbar,
+.tasks-list::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
-::-webkit-scrollbar-track {
-  background: #070709;
+::-webkit-scrollbar-track,
+.tasks-list::-webkit-scrollbar-track {
+  background: #000000;
 }
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+::-webkit-scrollbar-thumb,
+.tasks-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 999px;
 }
-::-webkit-scrollbar-thumb:hover {
+::-webkit-scrollbar-thumb:hover,
+.tasks-list::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.24);
 }
 
@@ -4665,26 +4667,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Layered obsidian surfaces + hairline borders */
+/* Subtle top motivation strip */
+.motivation-container {
+  background: #030304 !important;
+  border-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Glass void-black header */
 header {
-  background: rgba(12, 12, 16, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(5, 5, 6, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.068);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   transition: var(--transition);
 }
 
+/* Primary elevated surfaces — deep matte pitch black with razor hairlines */
 .date-display,
 .stat-card,
 .daily-mission-card,
 .stopwatch-container,
 .graph-card,
 .master-msg-card,
-.login-gate-card {
-  background: #0d0d11;
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+.login-gate-card,
+.streak-popup {
+  background: #050506 !important;
+  border: 1px solid rgba(255, 255, 255, 0.062) !important;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.028) !important;
   transition:
     border-color var(--motion-base) var(--ease-smooth),
     background-color var(--motion-base) var(--ease-smooth),
@@ -4697,83 +4707,135 @@ header {
 .daily-mission-card:hover,
 .stopwatch-container:hover,
 .master-msg-card:hover {
-  border-color: rgba(255, 255, 255, 0.13);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: #070709 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.045) !important;
 }
 
 .stat-card:hover {
   transform: translateY(-2px);
 }
 
-/* Nested calm dark elements (preserve completed/gold mission highlights) */
+/* Nested deep-black cards & rows (preserves completed / gold / active / expired states) */
 .shadow-goal-item:not(.mission-gold-ontime):not(.shadow-goal-done):not(.mission-expired) {
-  background: #121217;
-  border-color: rgba(255, 255, 255, 0.065);
+  background: #09090b;
+  border-color: rgba(255, 255, 255, 0.055);
   transition:
     background-color var(--motion-fast) var(--ease-smooth),
     border-color var(--motion-fast) var(--ease-smooth),
     transform var(--motion-fast) var(--ease-smooth);
 }
 .shadow-goal-item:not(.mission-gold-ontime):not(.shadow-goal-done):not(.mission-expired):hover {
-  background: #18181f;
+  background: #101014;
   border-color: rgba(255, 255, 255, 0.14);
-  transform: translateX(2px);
+  transform: translateX(3px);
 }
 
-.task-history-bar,
+.favorite-card,
+.task-card,
 .graph-kpi,
 .yi-card,
 .active-task-card,
 .pl-slot-card,
 .pl-rule-card,
 .pl-strat-card,
-.pl-stage-card {
-  background: #121217;
-  border-color: rgba(255, 255, 255, 0.07);
+.pl-stage-card,
+.pl-mini-row,
+.pl-ghost-row,
+.master-bubble,
+.year-insights-panel,
+.sp-upnext-strip,
+.sp-kpi,
+.sp-settings-panel,
+.sp-phase-chip,
+.sp-empty {
+  background: #09090b;
+  border-color: rgba(255, 255, 255, 0.058);
   transition:
     border-color var(--motion-fast) var(--ease-smooth),
     background-color var(--motion-fast) var(--ease-smooth),
-    transform var(--motion-fast) var(--ease-smooth);
+    transform var(--motion-fast) var(--ease-smooth),
+    box-shadow var(--motion-fast) var(--ease-smooth);
 }
 
-/* Menus & modals — deep glass black */
+.favorite-card:hover,
+.task-card:hover,
+.pl-slot-card:hover,
+.pl-rule-card:hover,
+.pl-strat-card:hover,
+.sp-phase-chip:hover,
+.sp-phase-chip.active,
+.sp-upnext-strip:hover {
+  background: #101014;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.favorite-card:hover {
+  transform: translateY(-2px);
+}
+.task-card:hover {
+  transform: translateX(3px);
+}
+.task-history-bar {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.05);
+}
+.master-msg-header {
+  background: #030304 !important;
+  border-color: rgba(255, 255, 255, 0.055) !important;
+}
+#current-time {
+  background: #0c0c0f;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.sp-table-wrap {
+  background: #030304;
+  border-color: rgba(255, 255, 255, 0.06);
+}
+.sp-table thead th {
+  background: #070709;
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+}
+
+/* Menus & modals — true void glass */
 .profile-menu,
 .pipeline-menu {
-  background: rgba(14, 14, 18, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(6, 6, 8, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  animation: ag-menu-in 180ms var(--ease-smooth);
 }
 
 .modal-overlay {
-  background: rgba(0, 0, 0, 0.78);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .modal {
-  background: #0d0d11;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  animation: ag-modal-in 240ms var(--ease-smooth);
+  background: #050506;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 32px 96px rgba(0, 0, 0, 0.98), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  animation: ag-modal-in 260ms var(--ease-smooth);
 }
 
 .modal-header,
 .modal-footer {
-  background: #0a0a0d;
-  border-color: rgba(255, 255, 255, 0.075);
+  background: #020203;
+  border-color: rgba(255, 255, 255, 0.062);
 }
 
-/* Inputs, selects, textareas */
+/* Inputs, selects, textareas — pure recessed black */
 .task-input,
 .task-date-picker,
 .range-select,
 #task-response-draft-input,
 .sleep-journal-field select,
-.sleep-journal-field textarea {
-  background: #101015;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+.sleep-journal-field textarea,
+.sp-field input {
+  background: #070709;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   color: var(--text-primary);
   transition:
     border-color var(--motion-fast) var(--ease-smooth),
@@ -4785,78 +4847,89 @@ header {
 .range-select:focus,
 #task-response-draft-input:focus,
 .sleep-journal-field select:focus,
-.sleep-journal-field textarea:focus {
+.sleep-journal-field textarea:focus,
+.sp-field input:focus {
   outline: none;
-  background: #131319;
+  background: #0c0c10;
   border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.055);
 }
 
-/* Refined Antigravity matte buttons (preserving semantic primary/success/danger/warning) */
+/* Crisp Antigravity matte-black buttons (preserves semantic colors) */
 .btn {
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   transition:
     background-color var(--motion-fast) var(--ease-smooth),
     border-color var(--motion-fast) var(--ease-smooth),
     color var(--motion-fast) var(--ease-smooth),
     box-shadow var(--motion-fast) var(--ease-smooth),
-    transform 120ms var(--ease-smooth);
+    transform 130ms var(--ease-smooth);
 }
 .btn:not(.btn-primary):not(.btn-success):not(.btn-danger):not(.btn-warning) {
-  background: #15151b;
+  background: #0c0c10;
   color: var(--text-primary);
 }
 .btn:not(.btn-primary):not(.btn-success):not(.btn-danger):not(.btn-warning):hover:not(:disabled) {
-  background: #1e1e26;
-  border-color: rgba(255, 255, 255, 0.18);
+  background: #16161d;
+  border-color: rgba(255, 255, 255, 0.19);
   transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
 }
 .btn:active:not(:disabled) {
-  transform: scale(0.975);
+  transform: scale(0.972);
 }
 
 /* Score badge & subtle pills */
 .shadow-mission-score-badge {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.09);
+  background: #0b0b0e;
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
-/* Matching obsidian screensaver button */
+/* Void-black screensaver trigger pill */
 #ss-trigger-btn {
-  background: rgba(14, 14, 18, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: rgba(242, 242, 245, 0.78);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  background: rgba(6, 6, 8, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(244, 244, 246, 0.78);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.9);
 }
 #ss-trigger-btn:hover {
-  background: #1a1a22;
+  background: #121218;
   border-color: rgba(255, 255, 255, 0.28);
   color: #ffffff;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.8);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.95);
 }
 
-/* Pure obsidian login gate */
+/* Pure pitch-black login gate */
 #login-gate {
-  background:
-    radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.05), transparent 55%),
-    #050507;
+  background: #000000;
 }
 
-/* Subtle entrance choreography */
+/* Weightless Antigravity entrance choreography */
 @keyframes ag-fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px) scale(0.996);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 @keyframes ag-modal-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes ag-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -4868,11 +4941,11 @@ header {
 .stats-dashboard,
 .daily-mission-section,
 .main-content {
-  animation: ag-fade-up 380ms var(--ease-smooth) both;
+  animation: ag-fade-up 420ms var(--ease-smooth) both;
 }
-.stats-dashboard { animation-delay: 40ms; }
-.daily-mission-section { animation-delay: 80ms; }
-.main-content { animation-delay: 120ms; }
+.stats-dashboard { animation-delay: 45ms; }
+.daily-mission-section { animation-delay: 90ms; }
+.main-content { animation-delay: 135ms; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
