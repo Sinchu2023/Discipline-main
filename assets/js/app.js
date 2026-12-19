@@ -69,6 +69,8 @@ const CONFIG = {
     ROADMAP_RESPONSE_DRAFT: "discipline_tracker_roadmap_response_draft",
     TASK_PROMPT_DRAFT: "discipline_tracker_task_prompt_draft",
     TASK_RESPONSE_DRAFT: "discipline_tracker_task_response_draft",
+    TASK_RESPONSE_DRAFT_SUNDAY: "discipline_tracker_task_response_draft_sunday",
+    TIMETABLE_MODE: "discipline_tracker_timetable_mode",
     SPIRAL_HABIT_TRACKER: "discipline_tracker_spiral_habit_tracker",
     STATS_RESET_AT: "discipline_tracker_stats_reset_at",
   },
@@ -966,6 +968,8 @@ class FirebaseCloudManager {
             this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_PROMPT_DRAFT) || "",
           taskResponseDraft:
             this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT) || "",
+          taskResponseDraftSunday:
+            this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY) || "",
           updatedAt: Date.now(),
         },
         { merge: true },
@@ -1014,6 +1018,12 @@ class FirebaseCloudManager {
       CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT,
       typeof data.taskResponseDraft === "string" ? data.taskResponseDraft : "",
     );
+    if (typeof data.taskResponseDraftSunday === "string") {
+      this.app.saveToStorage(
+        CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY,
+        data.taskResponseDraftSunday,
+      );
+    }
 
     await this.hydrateTasksFromCloudIfNeeded();
     await this.hydrateFavoritesFromCloudIfNeeded();
@@ -1149,6 +1159,8 @@ class FirebaseCloudManager {
       patch.taskPromptDraft = String(value || "");
     if (key === CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT)
       patch.taskResponseDraft = String(value || "");
+    if (key === CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY)
+      patch.taskResponseDraftSunday = String(value || "");
     if (key === CONFIG.STORAGE_KEYS.ACTIVE_TASK) {
       const mission =
         value?.missionTopic ||
@@ -1613,6 +1625,10 @@ class DisciplineTracker {
       "close-edit-tasks-modal-btn",
       "task-response-draft-input",
       "save-tasks-btn",
+      "timetable-day-toggle",
+      "timetable-day-toggle-wrap",
+      "edit-tasks-day-toggle",
+      "edit-tasks-day-toggle-wrap",
       "edit-timetable-from-pipeline-btn",
       "view-insights",
       "insights-modal",
@@ -6982,8 +6998,12 @@ class ShadowEngine {
   }
 
   getTodayGoalProgress(dateStr = this.app.getDateString(new Date())) {
+    const isToday = dateStr === this.app.getDateString(new Date());
     const missionTasks =
-      this.app.trainerEngine?.getDailyMissionTasks?.() || [];
+      this.app.trainerEngine?.getDailyMissionTasks?.({
+        dateKey: dateStr,
+        respectOverride: isToday,
+      }) || [];
 
     return missionTasks.map((item, index) => {
       const topic = item?.topic || item?.label || `mission-${index + 1}`;
@@ -9240,10 +9260,120 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     return parsedTasks;
   }
 
-  getDailyMissionTasks() {
-    const savedTaskPlan = this.parseTaskPlanCode(
-      this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT) || "",
-    );
+  isSundayDate(dateOrKey = null) {
+    let dateObj = null;
+    if (typeof dateOrKey === "string") {
+      dateObj = this.app.parseDateKey?.(dateOrKey) || null;
+    } else if (dateOrKey instanceof Date) {
+      dateObj = this.app.getActiveDate?.(dateOrKey) || dateOrKey;
+    } else {
+      dateObj = this.app.getActiveDate?.(new Date()) || new Date();
+    }
+    return dateObj instanceof Date && !Number.isNaN(dateObj.getTime())
+      ? dateObj.getDay() === 0
+      : false;
+  }
+
+  getDefaultTimetableMode(dateOrKey = null) {
+    return this.isSundayDate(dateOrKey) ? "sunday" : "weekday";
+  }
+
+  getActiveTimetableMode() {
+    const todayKey = this.getCurrentMissionDateKey();
+    const saved = this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TIMETABLE_MODE);
+    if (
+      saved &&
+      typeof saved === "object" &&
+      saved.dateKey === todayKey &&
+      (saved.mode === "sunday" || saved.mode === "weekday")
+    ) {
+      return saved.mode;
+    }
+    return this.getDefaultTimetableMode(todayKey);
+  }
+
+  getTimetableDraftKey(mode = this.getActiveTimetableMode()) {
+    return mode === "sunday"
+      ? CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY
+      : CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT;
+  }
+
+  getTimetableDraft(mode = this.getActiveTimetableMode()) {
+    const value = this.app.loadFromStorage(this.getTimetableDraftKey(mode));
+    return typeof value === "string" ? value : "";
+  }
+
+  saveTimetableDraft(raw = "", mode = this.getActiveTimetableMode()) {
+    this.app.saveToStorage(this.getTimetableDraftKey(mode), String(raw || ""));
+  }
+
+  syncTimetableToggleUI(mode = this.getActiveTimetableMode()) {
+    const isSunday = mode === "sunday";
+    const tooltip = isSunday
+      ? "Sunday timetable (click for Weekday)"
+      : "Weekday timetable (click for Sunday)";
+    [
+      ["timetable-day-toggle", "timetable-day-toggle-wrap"],
+      ["edit-tasks-day-toggle", "edit-tasks-day-toggle-wrap"],
+    ].forEach(([inputId, wrapId]) => {
+      const input = this.app?.elements?.[inputId] || document.getElementById(inputId);
+      const wrap = this.app?.elements?.[wrapId] || document.getElementById(wrapId);
+      if (input) {
+        input.checked = isSunday;
+        input.setAttribute("aria-label", tooltip);
+        input.setAttribute("aria-checked", isSunday ? "true" : "false");
+      }
+      if (wrap) {
+        wrap.title = tooltip;
+      }
+    });
+  }
+
+  setActiveTimetableMode(mode, { persistOverride = true, refreshUi = true } = {}) {
+    const normalized = mode === "sunday" ? "sunday" : "weekday";
+    if (persistOverride) {
+      this.app.saveToStorage(CONFIG.STORAGE_KEYS.TIMETABLE_MODE, {
+        dateKey: this.getCurrentMissionDateKey(),
+        mode: normalized,
+      });
+    }
+    this.syncTimetableToggleUI(normalized);
+    if (refreshUi) {
+      this.syncMissionFromRoadmap({ rebuild: true });
+      this.app.uiManager?.updateTaskRemaining?.(new Date());
+      this.app.shadowEngine?.refresh?.(false);
+    }
+    return normalized;
+  }
+
+  resolveTimetableMode(options = null) {
+    if (options && typeof options === "object" && !(options instanceof Date)) {
+      if (options.mode === "sunday" || options.mode === "weekday") {
+        return options.mode;
+      }
+      const dateRef = options.dateKey || options.date || null;
+      if (dateRef) {
+        const key = typeof dateRef === "string" ? dateRef : this.app.getDateString(dateRef);
+        const todayKey = this.getCurrentMissionDateKey();
+        if (options.respectOverride !== false && key === todayKey) {
+          return this.getActiveTimetableMode();
+        }
+        return this.getDefaultTimetableMode(key);
+      }
+    } else if (typeof options === "string" || options instanceof Date) {
+      const key = typeof options === "string" ? options : this.app.getDateString(options);
+      const todayKey = this.getCurrentMissionDateKey();
+      if (key === todayKey) {
+        return this.getActiveTimetableMode();
+      }
+      return this.getDefaultTimetableMode(key);
+    }
+    return this.getActiveTimetableMode();
+  }
+
+  getDailyMissionTasks(options = null) {
+    const mode = this.resolveTimetableMode(options);
+    const savedTaskPlan = this.parseTaskPlanCode(this.getTimetableDraft(mode));
     if (savedTaskPlan.length) {
       return savedTaskPlan;
     }
@@ -9597,19 +9727,25 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     this._initMissionDelegation();
 
     const currentMissionDateKey = this.getCurrentMissionDateKey();
+    const activeTimetableMode = this.getActiveTimetableMode();
+    this.syncTimetableToggleUI(activeTimetableMode);
     const forceDateRebuild =
       this._missionCacheDateKey &&
       this._missionCacheDateKey !== currentMissionDateKey;
+    const forceModeRebuild =
+      this._missionCacheMode &&
+      this._missionCacheMode !== activeTimetableMode;
 
     let tasks = null;
-    if (rebuild || forceDateRebuild || !this._missionStateCache) {
-      tasks = this.getDailyMissionTasks();
+    if (rebuild || forceDateRebuild || forceModeRebuild || !this._missionStateCache) {
+      tasks = this.getDailyMissionTasks({ mode: activeTimetableMode });
       const checks = this.getTodayManualMissionChecks();
       let nowH = new Date().getHours() + new Date().getMinutes() / 60;
       if (nowH < 5) nowH += 24;
       // Phase 0.2: rebuild local state cache
       this._missionStateCache = this._buildMissionCache(tasks, checks, nowH);
       this._missionCacheDateKey = currentMissionDateKey;
+      this._missionCacheMode = activeTimetableMode;
     }
     this.updateMissionChecklistScore(this._missionStateCache);
     this.scheduleMissionBoundaryPulse();
@@ -9906,7 +10042,7 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       );
       return;
     }
-    this.app.saveToStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT, raw);
+    this.saveTimetableDraft(raw, this.getActiveTimetableMode());
     this.syncMissionFromRoadmap();
     this.app.shadowEngine?.refresh(false);
     this.setGeneratorStatus(
@@ -12401,7 +12537,10 @@ class GraphManager {
     Object.entries(allMissionChecks).forEach(([dateKey, checks]) => {
       if (!checks || typeof checks !== 'object') return;
       // Get mission tasks for this date to know which checkIds are primary
-      const missionTasks = this.app.trainerEngine?.getDailyMissionTasks?.() || [];
+      const missionTasks = this.app.trainerEngine?.getDailyMissionTasks?.({
+        dateKey,
+        respectOverride: false,
+      }) || [];
       // Primary tasks = not secondary; we only require those to be gold
       const primaryIds = missionTasks
         .map((item, idx) => ({
@@ -12966,22 +13105,66 @@ class EventManager {
         this.app.trainerEngine.hideWindow();
     });
 
-    // Edit Tasks Modal
+    // Daily Mission Weekday / Sunday nameless toggle
+    const dayToggle = this.app.elements["timetable-day-toggle"];
+    dayToggle?.addEventListener("change", (e) => {
+      const nextMode = e.target.checked ? "sunday" : "weekday";
+      this.app.trainerEngine?.setActiveTimetableMode?.(nextMode);
+    });
+    this.app.trainerEngine?.syncTimetableToggleUI?.();
+
+    // Edit Tasks Modal (separate Weekday / Sunday buffers switched via nameless toggle)
+    let editTasksMode = "weekday";
+    let editTasksBuffers = { weekday: "", sunday: "" };
+    let editTasksBaseline = { weekday: "", sunday: "" };
+    const syncEditTasksToggleTooltip = (mode) => {
+      const isSunday = mode === "sunday";
+      const tooltip = isSunday
+        ? "Sunday timetable (click for Weekday)"
+        : "Weekday timetable (click for Sunday)";
+      const toggle = this.app.elements["edit-tasks-day-toggle"];
+      const wrap = this.app.elements["edit-tasks-day-toggle-wrap"];
+      if (toggle) {
+        toggle.checked = isSunday;
+        toggle.setAttribute("aria-label", tooltip);
+        toggle.setAttribute("aria-checked", isSunday ? "true" : "false");
+      }
+      if (wrap) wrap.title = tooltip;
+    };
     const openEditTasksModal = () => {
       const modal = this.app.elements["edit-tasks-modal"];
       const textarea = this.app.elements["task-response-draft-input"];
       if (!modal) return;
       this.app.cloudManager?.closePipelineMenu?.();
+      const weekdaySaved = this.app.trainerEngine?.getTimetableDraft?.("weekday")
+        ?? (this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT) || "");
+      const sundaySaved = this.app.trainerEngine?.getTimetableDraft?.("sunday")
+        ?? (this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY) || "");
+      editTasksBuffers = { weekday: weekdaySaved, sunday: sundaySaved };
+      editTasksBaseline = { weekday: weekdaySaved, sunday: sundaySaved };
+      editTasksMode = this.app.trainerEngine?.getActiveTimetableMode?.() || "weekday";
+      syncEditTasksToggleTooltip(editTasksMode);
       if (textarea) {
-        const saved = this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT) || "";
-        textarea.value = saved;
+        textarea.value = editTasksBuffers[editTasksMode];
       }
       modal.style.display = "flex";
     };
     const closeEditTasksModal = () => {
       const modal = this.app.elements["edit-tasks-modal"];
       if (modal) modal.style.display = "none";
+      this.app.trainerEngine?.syncTimetableToggleUI?.();
     };
+    this.app.elements["edit-tasks-day-toggle"]?.addEventListener("change", (e) => {
+      const textarea = this.app.elements["task-response-draft-input"];
+      if (textarea) {
+        editTasksBuffers[editTasksMode] = textarea.value;
+      }
+      editTasksMode = e.target.checked ? "sunday" : "weekday";
+      syncEditTasksToggleTooltip(editTasksMode);
+      if (textarea) {
+        textarea.value = editTasksBuffers[editTasksMode] || "";
+      }
+    });
     this.app.elements["edit-tasks-btn"]?.addEventListener("click", openEditTasksModal);
     this.app.elements["close-edit-tasks-modal"]?.addEventListener("click", closeEditTasksModal);
     this.app.elements["close-edit-tasks-modal-btn"]?.addEventListener("click", closeEditTasksModal);
@@ -12990,35 +13173,23 @@ class EventManager {
     });
     this.app.elements["save-tasks-btn"]?.addEventListener("click", () => {
       const textarea = this.app.elements["task-response-draft-input"];
-      const raw = textarea?.value?.trim() || "";
-      if (!raw) {
-        this.app.saveToStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT, "");
-        this.app.trainerEngine?.syncMissionFromRoadmap?.();
-        closeEditTasksModal();
-        return;
-      }
-      const parsedTasks = this.app.trainerEngine?.parseTaskPlanCode?.(raw);
-      if (parsedTasks && parsedTasks.length) {
-        this.app.saveToStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT, raw);
-        this.app.trainerEngine?.syncMissionFromRoadmap?.();
-        this.app.shadowEngine?.refresh?.(false);
-      } else {
-        this.app.saveToStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT, raw);
-        this.app.trainerEngine?.syncMissionFromRoadmap?.();
-        this.app.shadowEngine?.refresh?.(false);
-      }
+      editTasksBuffers[editTasksMode] = textarea?.value?.trim() || "";
+      ["weekday", "sunday"].forEach((mode) => {
+        const nextVal = String(editTasksBuffers[mode] || "").trim();
+        const prevVal = String(editTasksBaseline[mode] || "").trim();
+        if (nextVal !== prevVal) {
+          this.app.trainerEngine?.saveTimetableDraft?.(nextVal, mode);
+        }
+      });
+      this.app.trainerEngine?.setActiveTimetableMode?.(editTasksMode, {
+        persistOverride: true,
+        refreshUi: true,
+      });
       closeEditTasksModal();
     });
     this.app.elements["edit-timetable-from-pipeline-btn"]?.addEventListener("click", () => {
       this.app.trainerEngine?.hideWindow?.();
-      const modal = this.app.elements["edit-tasks-modal"];
-      const textarea = this.app.elements["task-response-draft-input"];
-      if (!modal) return;
-      if (textarea) {
-        const saved = this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT) || "";
-        textarea.value = saved;
-      }
-      modal.style.display = "flex";
+      openEditTasksModal();
     });
   }
 }

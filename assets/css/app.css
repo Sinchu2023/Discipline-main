@@ -2749,6 +2749,74 @@
         gap: 0.75rem;
         margin-bottom: 0.1rem;
       }
+      .shadow-mission-header-actions,
+      .edit-tasks-header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        flex-shrink: 0;
+      }
+      .edit-tasks-modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+      }
+      .timetable-mode-switch {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        width: 38px;
+        height: 20px;
+        flex-shrink: 0;
+        cursor: pointer;
+        vertical-align: middle;
+      }
+      .timetable-mode-switch input {
+        position: absolute;
+        opacity: 0;
+        width: 0;
+        height: 0;
+        margin: 0;
+      }
+      .timetable-mode-slider {
+        position: relative;
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--border);
+        transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+      .timetable-mode-slider::before {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--text-secondary);
+        transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+      }
+      .timetable-mode-switch:hover .timetable-mode-slider {
+        border-color: rgba(255, 255, 255, 0.28);
+      }
+      .timetable-mode-switch input:checked + .timetable-mode-slider {
+        background: rgba(255, 193, 7, 0.22);
+        border-color: rgba(255, 193, 7, 0.65);
+        box-shadow: 0 0 10px rgba(255, 193, 7, 0.18);
+      }
+      .timetable-mode-switch input:checked + .timetable-mode-slider::before {
+        transform: translateX(18px);
+        background: #ffc107;
+        box-shadow: 0 0 6px rgba(255, 193, 7, 0.55);
+      }
+      .timetable-mode-switch input:focus-visible + .timetable-mode-slider {
+        outline: 2px solid var(--text-accent);
+        outline-offset: 2px;
+      }
       .shadow-mission-title {
         font-size: 0.88rem;
         text-transform: uppercase;

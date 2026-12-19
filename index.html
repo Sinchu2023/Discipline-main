@@ -6,7 +6,7 @@
     <title>Discipline Tracker Pro</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' x='8' font-size='48'%3E%E2%8F%B1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2026-04-16-shadow-fix" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-19-day-toggle" />
   </head>
   <body>
     <!-- Login Gate (shown by default until auth resolves) -->
@@ -133,9 +133,15 @@
             <div class="shadow-mission-details">
               <div class="shadow-mission-title-row">
                 <div class="shadow-mission-title">Daily Mission</div>
-                <div class="shadow-mission-score-badge">
-                  Mission Score
-                  <strong id="shadow-mission-score">0/100</strong>
+                <div class="shadow-mission-header-actions">
+                  <label class="timetable-mode-switch" id="timetable-day-toggle-wrap" title="Switch to Sunday timetable">
+                    <input type="checkbox" id="timetable-day-toggle" aria-label="Switch to Sunday timetable" />
+                    <span class="timetable-mode-slider" aria-hidden="true"></span>
+                  </label>
+                  <div class="shadow-mission-score-badge">
+                    Mission Score
+                    <strong id="shadow-mission-score">0/100</strong>
+                  </div>
                 </div>
               </div>
               <div class="shadow-mission-summary">
@@ -408,11 +414,17 @@
     <!-- Edit Tasks Modal -->
     <div class="modal-overlay" id="edit-tasks-modal">
       <div class="modal">
-        <div class="modal-header">
+        <div class="modal-header edit-tasks-modal-header">
           <h2 class="modal-title">Edit Daily Tasks (JS/JSON Array)</h2>
-          <button class="btn" id="close-edit-tasks-modal" aria-label="Close modal">
-            <i class="fas fa-times"></i>
-          </button>
+          <div class="edit-tasks-header-actions">
+            <label class="timetable-mode-switch" id="edit-tasks-day-toggle-wrap" title="Switch to Sunday timetable">
+              <input type="checkbox" id="edit-tasks-day-toggle" aria-label="Switch to Sunday timetable" />
+              <span class="timetable-mode-slider" aria-hidden="true"></span>
+            </label>
+            <button class="btn" id="close-edit-tasks-modal" aria-label="Close modal">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
         </div>
         <div class="modal-content">
           <p style="margin-bottom: 10px; color: var(--text-secondary); font-size: 0.9rem;">
@@ -874,6 +886,6 @@
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="firebase-service.js?v=2026-03-15-phase4"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2026-10-25-fix5"></script>
+    <script type="module" src="assets/js/app.js?v=2026-12-19-day-toggle"></script>
   </body>
 </html>
