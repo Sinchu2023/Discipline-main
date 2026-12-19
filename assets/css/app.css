@@ -5638,3 +5638,389 @@ header,
   color: #f4f4f6;
   font-weight: 600;
 }
+
+/* ── Shadow Master Obsidian Briefing Console ────────────────────────────── */
+.master-msg-card {
+  background: #050506 !important;
+  border: 1px solid rgba(255, 255, 255, 0.068) !important;
+  border-radius: 16px !important;
+  overflow: hidden;
+}
+.master-msg-header {
+  background: #030304 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055) !important;
+  padding: 12px 16px !important;
+}
+.master-msg-avatar {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+  background: #0d0d11 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #e4e4e7 !important;
+  font-size: 0.85rem !important;
+}
+.master-msg-name {
+  color: #f4f4f6 !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase;
+}
+.master-msg-status {
+  color: #71717a !important;
+  font-size: 0.68rem !important;
+  letter-spacing: 0.03em;
+}
+.master-online-dot {
+  width: 6px !important;
+  height: 6px !important;
+  background: #e4e4e7 !important;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.45) !important;
+}
+.master-msg-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.master-msg-time {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.68rem !important;
+  color: #71717a !important;
+}
+.master-refresh-btn {
+  width: 28px !important;
+  height: 28px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem !important;
+  color: #8c8c97 !important;
+}
+.master-refresh-btn:hover {
+  color: #ffffff !important;
+}
+.master-msg-bubbles {
+  padding: 14px 16px !important;
+  gap: 8px !important;
+  min-height: 54px !important;
+}
+.master-bubble {
+  background: #09090b !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-left: 2px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 10px !important;
+  padding: 10px 14px !important;
+  font-size: 0.835rem !important;
+  color: #d4d4d8 !important;
+  line-height: 1.55 !important;
+  max-width: 100% !important;
+  animation: ag-fade-up 240ms var(--ease-smooth) both !important;
+}
+.master-bubble.is-plan {
+  border-left-color: rgba(251, 191, 36, 0.55) !important;
+}
+.master-typing {
+  background: #09090b !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: 10px !important;
+  padding: 10px 14px !important;
+}
+.master-typing span {
+  width: 5px !important;
+  height: 5px !important;
+  background: #a1a1aa !important;
+}
+.master-msg-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
+  background: #030304;
+  font-size: 0.76rem;
+  color: #a1a1aa;
+}
+.master-msg-action-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.master-msg-action-text strong {
+  color: #f4f4f6;
+  font-weight: 600;
+}
+
+/* ── AI Insights Obsidian Suite ─────────────────────────────────────────── */
+.insight-cmd-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.insight-cmd-cell {
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.insight-cmd-label {
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #71717a;
+}
+.insight-cmd-val {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #f4f4f6;
+  margin-top: 3px;
+}
+.insight-cmd-val.is-good { color: #6ee7b7; }
+.insight-cmd-val.is-bad { color: #fca5a5; }
+.insight-cmd-val.is-warn { color: #fcd34d; }
+
+.insight-card {
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  transition: border-color var(--motion-fast) var(--ease-smooth);
+}
+.insight-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.insight-card h4 {
+  margin: 0 0 10px;
+  color: #a1a1aa;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.insight-card h4 i {
+  color: #71717a;
+  font-size: 0.78rem;
+}
+.insight-highlight {
+  display: flex;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 0.8rem;
+  color: #d4d4d8;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+.insight-good { color: #6ee7b7; }
+.insight-bad { color: #fca5a5; }
+.insight-text {
+  color: #8c8c97;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  margin: 0;
+}
+.insight-mini-chart {
+  display: flex;
+  gap: 6px;
+  height: 48px;
+  align-items: flex-end;
+  margin-top: 10px;
+}
+.day-bar {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 4px 4px 0 0;
+  transition: height 320ms var(--ease-smooth);
+  min-height: 4px;
+}
+.day-bar.productive {
+  background: linear-gradient(to top, rgba(110, 231, 183, 0.35), rgba(110, 231, 183, 0.85));
+}
+.day-bar-label {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  color: #71717a;
+  text-align: center;
+  margin-top: 4px;
+}
+.insight-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.insight-stats .stat {
+  text-align: center;
+  background: #050506;
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 10px;
+  padding: 10px 8px;
+}
+.insight-stats strong {
+  display: block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: #f4f4f6;
+}
+.insight-stats span {
+  font-size: 0.64rem;
+  color: #71717a;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.insight-patterns {
+  margin-top: 8px;
+  font-size: 0.78rem;
+}
+.pattern-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #0e0e13;
+  color: #d4d4d8;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin: 2px 5px 2px 0;
+  font-size: 0.72rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.recommendations .recommendation {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #050506;
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-left: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  margin: 6px 0;
+}
+.recommendation.warning { border-left-color: rgba(252, 211, 77, 0.75); }
+.recommendation.success { border-left-color: rgba(110, 231, 183, 0.75); }
+.recommendation.improvement { border-left-color: rgba(147, 197, 253, 0.75); }
+.recommendation.suggestion { border-left-color: rgba(196, 181, 253, 0.75); }
+.rec-icon {
+  font-size: 0.9rem;
+  margin-top: 1px;
+  opacity: 0.85;
+}
+.rec-text {
+  flex: 1;
+  font-size: 0.81rem;
+  line-height: 1.48;
+  color: #d4d4d8;
+}
+.rec-priority {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #a1a1aa;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.recommendation.high .rec-priority { background: rgba(248, 113, 113, 0.1); border-color: rgba(248, 113, 113, 0.28); color: #fca5a5; }
+.recommendation.medium .rec-priority { background: rgba(251, 191, 36, 0.1); border-color: rgba(251, 191, 36, 0.26); color: #fcd34d; }
+.recommendation.low .rec-priority { background: rgba(52, 211, 153, 0.1); border-color: rgba(52, 211, 153, 0.26); color: #6ee7b7; }
+.insight-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  margin-top: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.insight-trend.improving { background: rgba(52, 211, 153, 0.1); border-color: rgba(52, 211, 153, 0.28); color: #6ee7b7; }
+.insight-trend.declining { background: rgba(248, 113, 113, 0.1); border-color: rgba(248, 113, 113, 0.26); color: #fca5a5; }
+.insight-trend.stable { background: rgba(251, 191, 36, 0.1); border-color: rgba(251, 191, 36, 0.26); color: #fcd34d; }
+.comparison-bars {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.comparison-bars .bar {
+  flex: 1;
+  text-align: center;
+  padding: 10px;
+  background: #050506;
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 10px;
+}
+.comparison-bars .bar span {
+  display: block;
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #71717a;
+  margin-bottom: 3px;
+}
+.comparison-bars .bar strong {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.96rem;
+  color: #f4f4f6;
+}
+.insight-big-number {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 2.15rem;
+  font-weight: 700;
+  text-align: center;
+  margin: 4px 0 6px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.insight-big-number.good { color: #6ee7b7; }
+.insight-big-number.bad { color: #fca5a5; }
+.insight-empty-card {
+  text-align: center;
+  padding: 2.25rem 1.5rem;
+  background: #09090b;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.insight-empty-icon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+  background: #101015;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #e4e4e7;
+  font-size: 1.1rem;
+}
+.ai-spinner-ring {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  border-top-color: #f4f4f6 !important;
+}
+
+/* Final subtle polish: refined brushed-gold completed mission cells & active card */
+.shadow-goal-item.mission-gold-ontime {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), #09090b 75%) !important;
+  border-color: rgba(251, 191, 36, 0.34) !important;
+  box-shadow: none !important;
+}
+.active-task-card {
+  background: #09090b !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85) !important;
+}
+.pipeline-menu-divider {
+  background: rgba(255, 255, 255, 0.07) !important;
+}

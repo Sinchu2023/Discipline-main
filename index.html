@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-19-premium-sync" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-19-flagship" />
   </head>
   <body>
     <!-- Login Gate (shown by default until auth resolves) -->
@@ -425,19 +425,27 @@
             <div class="github-heatmap-container" id="github-heatmap-container"></div>
           </div>
 
-          <!-- Master's Message — below 365-day grid -->
+          <!-- Shadow Master Briefing Console — below 365-day grid -->
           <div class="master-msg-card" id="master-msg-card">
             <div class="master-msg-header">
               <div class="master-msg-identity">
-                <div class="master-msg-avatar">⚔️</div>
+                <div class="master-msg-avatar" aria-hidden="true">
+                  <i class="fas fa-terminal"></i>
+                </div>
                 <div>
                   <div class="master-msg-name">Shadow Master</div>
-                  <div class="master-msg-status"><span class="master-online-dot"></span> Online now</div>
+                  <div class="master-msg-status"><span class="master-online-dot"></span> Live brief</div>
                 </div>
               </div>
-              <div class="master-msg-time" id="master-msg-time"></div>
+              <div class="master-msg-header-right">
+                <div class="master-msg-time" id="master-msg-time"></div>
+                <button class="btn master-refresh-btn" id="master-msg-refresh-btn" type="button" title="Refresh briefing" aria-label="Refresh Shadow Master briefing">
+                  <i class="fas fa-rotate-right"></i>
+                </button>
+              </div>
             </div>
             <div class="master-msg-bubbles" id="master-msg-bubbles"></div>
+            <div class="master-msg-action-bar" id="master-msg-action-bar" style="display: none;"></div>
           </div>
         </div>
       </div>
@@ -1021,6 +1029,6 @@
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="firebase-service.js?v=2026-03-15-phase4"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2026-12-19-premium-sync"></script>
+    <script type="module" src="assets/js/app.js?v=2026-12-19-flagship"></script>
   </body>
 </html>

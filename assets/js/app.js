@@ -4973,38 +4973,74 @@ class InsightsManager {
 
   buildInsightsHTML(insights) {
     const sections = [];
+    const esc = (s) => this.app.studyPlanTracker?._esc?.(s) ?? String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    // ── Live Command Snapshot Strip (synced across Target Bar, Mission & Study Plan) ──
+    const snap = this.app.getCommandSnapshot?.();
+    if (snap) {
+      const cells = [
+        `<div class="insight-cmd-cell"><div class="insight-cmd-label">${snap.mode === "sunday" ? "Sunday Target" : "Weekday Target"}</div><div class="insight-cmd-val ${snap.targetPct >= 100 ? "is-good" : ""}">${snap.targetPct}%</div></div>`,
+        `<div class="insight-cmd-cell"><div class="insight-cmd-label">Logged Today</div><div class="insight-cmd-val">${this.app.formatDuration(snap.productiveMins)}</div></div>`,
+        `<div class="insight-cmd-cell"><div class="insight-cmd-label">Mission Score</div><div class="insight-cmd-val">${esc(snap.missionScoreText)}</div></div>`,
+      ];
+      if (snap.studyPlan) {
+        const ab = snap.studyPlan.aheadBehindHrs;
+        const abStr = `${ab >= 0 ? "+" : ""}${ab.toFixed(1)}h`;
+        cells.push(`<div class="insight-cmd-cell"><div class="insight-cmd-label">Study Plan</div><div class="insight-cmd-val">${snap.studyPlan.pct}%</div></div>`);
+        cells.push(`<div class="insight-cmd-cell"><div class="insight-cmd-label">Plan Pace</div><div class="insight-cmd-val ${ab >= 0 ? "is-good" : "is-bad"}">${abStr}</div></div>`);
+      }
+      sections.push(`<div class="insight-cmd-strip">${cells.join("")}</div>`);
+    }
 
     // Empty state fallback when no productive tasks exist yet
     if (insights.empty || (!insights.weekly?.bestDay && !insights.productivity?.peakHour && !insights.habits?.daysActive)) {
       sections.push(`
-        <div class="insight-empty-card" style="text-align:center;padding:2.5rem 1.5rem;background:rgba(255,255,255,0.02);border:1px dashed var(--border);border-radius:14px;margin-bottom:1rem;">
-          <div style="font-size:2.8rem;margin-bottom:0.75rem;">🧠</div>
-          <h3 style="color:var(--text-accent);font-size:1.25rem;margin:0 0 0.5rem;font-weight:700;">AI Insights Active</h3>
-          <p style="color:var(--text-secondary);font-size:0.9rem;max-width:520px;margin:0 auto 1.5rem;line-height:1.5;">
-            Track focus sessions with the stopwatch or log completed tasks. The engine will automatically detect your peak focus hours, best study days, weekly trends, and habit consistency.
+        <div class="insight-empty-card">
+          <div class="insight-empty-icon"><i class="fas fa-wave-square"></i></div>
+          <h3 style="color:var(--text-accent);font-size:1.05rem;margin:0 0 0.45rem;font-weight:600;">Insights Engine Ready</h3>
+          <p style="color:var(--text-secondary);font-size:0.84rem;max-width:480px;margin:0 auto 1.25rem;line-height:1.55;">
+            Track focus sessions with the stopwatch or log completed blocks. Peak focus hours, Weekday vs Sunday balance, trends, and habit consistency will populate automatically.
           </p>
-          <div style="display:flex;gap:0.6rem;justify-content:center;flex-wrap:wrap;">
+          <div style="display:flex;gap:0.4rem;justify-content:center;flex-wrap:wrap;">
             <span class="pattern-tag"><i class="fas fa-bolt"></i> Peak Hours</span>
             <span class="pattern-tag"><i class="fas fa-chart-line"></i> Focus Trends</span>
-            <span class="pattern-tag"><i class="fas fa-fire"></i> Habit Momentum</span>
-            <span class="pattern-tag"><i class="fas fa-shield-alt"></i> Distraction Ratio</span>
+            <span class="pattern-tag"><i class="fas fa-fire"></i> Momentum</span>
+            <span class="pattern-tag"><i class="fas fa-shield-alt"></i> Signal Ratio</span>
           </div>
         </div>
       `);
     }
 
-    // Weekly Pattern Card
+    // Weekly Pattern Card + Weekday vs Sunday Pace Comparison
     if (insights.weekly?.bestDay) {
+      const bd = insights.weekly.dayBreakdown || {};
+      const dayAvg = (name) => {
+        const entry = bd[name];
+        if (!entry) return 0;
+        if (typeof entry === "number") return entry;
+        return Number(entry.avg ?? entry.average ?? entry.minutes ?? 0);
+      };
+      const wkDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        .map(dayAvg)
+        .filter((v) => v > 0);
+      const wkAvg = wkDays.length ? Math.round(wkDays.reduce((a, b) => a + b, 0) / wkDays.length) : 0;
+      const sunAvg = Math.round(dayAvg("Sunday"));
       sections.push(`
         <div class="insight-card">
           <h4><i class="fas fa-calendar-week"></i> Weekly Pattern</h4>
           <div class="insight-highlight">
-            <span class="insight-good">🏆 Best: ${insights.weekly.bestDay.name} (${this.app.formatDuration(insights.weekly.bestDay.minutes)})</span>
-            ${insights.weekly.worstDay ? `<span class="insight-bad">📉 Weak: ${insights.weekly.worstDay.name} (${this.app.formatDuration(insights.weekly.worstDay.minutes)})</span>` : ''}
-            <span>📊 Daily Avg: ${this.app.formatDuration(insights.weekly.averageDailyProductive)}</span>
+            <span class="insight-good">Best: ${insights.weekly.bestDay.name} (${this.app.formatDuration(insights.weekly.bestDay.minutes)})</span>
+            ${insights.weekly.worstDay ? `<span class="insight-bad">Weak: ${insights.weekly.worstDay.name} (${this.app.formatDuration(insights.weekly.worstDay.minutes)})</span>` : ''}
+            <span>Avg: ${this.app.formatDuration(insights.weekly.averageDailyProductive)}</span>
           </div>
           <p class="insight-text">${insights.weekly.insight}</p>
           <div class="insight-mini-chart">${this.renderDayBars(insights.weekly.dayBreakdown)}</div>
+          ${(wkAvg > 0 || sunAvg > 0) ? `
+            <div class="comparison-bars" style="margin-top:10px;">
+              <div class="bar"><span>Mon–Sat Avg</span><strong>${this.app.formatDuration(wkAvg)}</strong></div>
+              <div class="bar"><span>Sunday Avg</span><strong>${this.app.formatDuration(sunAvg)}</strong></div>
+            </div>
+          ` : ''}
         </div>
       `);
     }
@@ -5015,9 +5051,9 @@ class InsightsManager {
         <div class="insight-card">
           <h4><i class="fas fa-chart-line"></i> Focus Patterns</h4>
           <div class="insight-highlight">
-            <span>⏰ Peak: ${insights.productivity.peakHour.label}</span>
-            <span>⏱️ Avg Session: ${insights.productivity.avgSessionLength}m</span>
-            <span>🏋️ Deep Work: ${insights.productivity.longSessionsCount} sessions (60+m)</span>
+            <span>Peak: ${insights.productivity.peakHour.label}</span>
+            <span>Avg Block: ${insights.productivity.avgSessionLength}m</span>
+            <span>Deep Work (60+m): ${insights.productivity.longSessionsCount}</span>
           </div>
           <p class="insight-text">${insights.productivity.insight}</p>
           ${insights.productivity.weeklyTrend?.trend ? `
@@ -5037,12 +5073,12 @@ class InsightsManager {
           <div class="insight-stats">
             <div class="stat"><strong>${insights.habits.currentStreak}</strong><span>Current Streak</span></div>
             <div class="stat"><strong>${insights.habits.bestStreak}</strong><span>Best Streak</span></div>
-            <div class="stat"><strong>${insights.habits.consistency}</strong><span>Daily Consistency</span></div>
+            <div class="stat"><strong>${insights.habits.consistency}</strong><span>Daily Rate</span></div>
           </div>
           <p class="insight-text">${insights.habits.insight}</p>
           ${insights.habits.recurringPatterns?.length > 0 ? `
-            <div class="insight-patterns" style="margin-top:0.75rem;">
-              <strong style="display:block;margin-bottom:0.35rem;font-size:0.8rem;color:var(--text-secondary);">Recurring Focus Blocks:</strong>
+            <div class="insight-patterns">
+              <strong style="display:block;margin-bottom:4px;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:#71717a;">Recurring Blocks</strong>
               ${insights.habits.recurringPatterns.map(p => `<span class="pattern-tag">${p.label}</span>`).join('')}
             </div>
           ` : ''}
@@ -5054,7 +5090,7 @@ class InsightsManager {
     if (insights.recommendations?.length > 0) {
       sections.push(`
         <div class="insight-card recommendations">
-          <h4><i class="fas fa-lightbulb"></i> AI Recommendations</h4>
+          <h4><i class="fas fa-lightbulb"></i> Recommendations</h4>
           ${insights.recommendations.map(r => `
             <div class="recommendation ${r.type} ${r.priority}">
               <span class="rec-icon">${this.getRecIcon(r.type)}</span>
@@ -5089,46 +5125,7 @@ class InsightsManager {
       `);
     }
 
-    return `
-      <style>
-        .insight-card { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
-        .insight-card h4 { margin: 0 0 0.75rem; color: var(--text-accent); font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem; }
-        .insight-highlight { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.5rem; font-size: 0.85rem; }
-        .insight-good { color: #4ade80; } .insight-bad { color: #f87171; }
-        .insight-text { color: var(--text-secondary); font-size: 0.85rem; line-height: 1.5; margin: 0; }
-        .insight-mini-chart { display: flex; gap: 4px; height: 40px; align-items: flex-end; margin-top: 0.5rem; }
-        .day-bar { flex: 1; background: rgba(255,255,255,0.1); border-radius: 2px 2px 0 0; transition: height 0.3s; min-height: 4px; }
-        .day-bar.productive { background: linear-gradient(to top, #28a745, #4ade80); }
-        .day-bar-label { font-size: 0.6rem; color: var(--text-secondary); text-align: center; margin-top: 2px; }
-        .insight-stats { display: flex; gap: 1rem; justify-content: space-around; margin: 0.75rem 0; }
-        .insight-stats .stat { text-align: center; }
-        .insight-stats strong { display: block; font-size: 1.5rem; color: var(--text-accent); }
-        .insight-stats span { font-size: 0.7rem; color: var(--text-secondary); text-transform: uppercase; }
-        .insight-patterns { margin-top: 0.5rem; font-size: 0.8rem; }
-        .pattern-tag { display: inline-block; background: rgba(0,123,255,0.2); color: #a5b4fc; padding: 3px 10px; border-radius: 999px; margin: 2px 4px 2px 0; font-size: 0.75rem; border: 1px solid rgba(0,123,255,0.3); }
-        .recommendations .recommendation { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.75rem; background: rgba(255,255,255,0.02); border-radius: 8px; margin: 0.5rem 0; border-left: 3px solid var(--primary); }
-        .recommendation.warning { border-left-color: #ffc107; }
-        .recommendation.success { border-left-color: #28a745; }
-        .recommendation.improvement { border-left-color: #17a2b8; }
-        .recommendation.suggestion { border-left-color: #6f42c1; }
-        .rec-icon { font-size: 1.1rem; margin-top: 2px; }
-        .rec-text { flex: 1; font-size: 0.85rem; line-height: 1.4; color: var(--text-primary); }
-        .rec-priority { font-size: 0.65rem; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.1); }
-        .recommendation.high .rec-priority { background: rgba(220,53,69,0.2); color: #f87171; }
-        .recommendation.medium .rec-priority { background: rgba(255,193,7,0.2); color: #ffc107; }
-        .recommendation.low .rec-priority { background: rgba(40,167,69,0.2); color: #4ade80; }
-        .insight-trend { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.75rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; margin-top: 0.5rem; }
-        .insight-trend.improving { background: rgba(40,167,69,0.2); color: #4ade80; }
-        .insight-trend.declining { background: rgba(220,53,69,0.2); color: #f87171; }
-        .insight-trend.stable { background: rgba(255,193,7,0.2); color: #ffc107; }
-        .comparison-bars { display: flex; gap: 1rem; margin-top: 0.75rem; }
-        .comparison-bars .bar { flex: 1; text-align: center; padding: 0.5rem; background: rgba(255,255,255,0.03); border-radius: 8px; }
-        .comparison-bars .bar span { display: block; font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 0.25rem; }
-        .insight-big-number { font-size: 2.5rem; font-weight: 800; text-align: center; margin: 0.5rem 0; line-height: 1; }
-        .insight-big-number.good { color: #4ade80; } .insight-big-number.bad { color: #f87171; }
-      </style>
-      ${sections.join('')}
-    `;
+    return sections.join('');
   }
 
   renderDayBars(dayBreakdown) {
@@ -5809,6 +5806,19 @@ class OllamaInsightsEngine {
     const weekly = insights.weekly || {};
     const comparisons = insights.comparisons || {};
 
+    const cmdSnap = this.app.getCommandSnapshot?.() || null;
+    const planContext = cmdSnap?.studyPlan
+      ? `ACTIVE STUDY PLAN:
+- Progress: ${cmdSnap.studyPlan.doneItems}/${cmdSnap.studyPlan.totalItems} items (${cmdSnap.studyPlan.pct}%)
+- Pace: ${cmdSnap.studyPlan.aheadBehindHrs >= 0 ? "+" : ""}${cmdSnap.studyPlan.aheadBehindHrs.toFixed(1)}h ahead/behind
+- Projected finish: ${cmdSnap.studyPlan.projectedFinishDate || "N/A"}
+- Up next: ${cmdSnap.studyPlan.upNext?.topic || "All complete"}`
+      : "ACTIVE STUDY PLAN: None imported";
+    const modeContext = cmdSnap
+      ? `- Schedule mode: ${cmdSnap.mode.toUpperCase()} (${cmdSnap.productiveMins} / ${cmdSnap.targetMins} min logged today, ${cmdSnap.targetPct}%)
+- Mission score: ${cmdSnap.missionScoreText}`
+      : "";
+
     const prompt = `You are a discipline coach analyzing a student's study data. Provide concise, actionable insights.
 
 USER PROFILE:
@@ -5816,6 +5826,9 @@ USER PROFILE:
 - Daily consistency: ${habits.consistency || '0%'}
 - Total days tracked: ${habits.totalDaysTracked || 0}
 - Best streak: ${habits.bestStreak || 0}
+${modeContext}
+
+${planContext}
 
 PRODUCTIVITY (Last 7 Days):
 - Peak focus hour: ${productivity.peakHour?.label || 'Unknown'} (${productivity.peakHour?.minutes || 0} min total)
@@ -14069,6 +14082,12 @@ class MasterMessageManager {
       });
     }
 
+    const refreshBtn = document.getElementById("master-msg-refresh-btn");
+    if (refreshBtn && !this._refreshBound) {
+      this._refreshBound = true;
+      refreshBtn.addEventListener("click", () => this.render());
+    }
+
     bubblesEl.innerHTML = "";
     let messages = [];
     try {
@@ -14094,12 +14113,31 @@ class MasterMessageManager {
           if (this._renderVersion !== myVersion) return; // stale — drop it
           typing.remove();
           const bubble = document.createElement("div");
-          bubble.className = "master-bubble";
+          bubble.className = /^Study plan:/i.test(msg) ? "master-bubble is-plan" : "master-bubble";
           bubble.textContent = msg;
           bubblesEl.appendChild(bubble);
-        }, 900);
-      }, i * 1600);
+        }, 200);
+      }, i * 240);
     });
+
+    // Live 1-click footer action when a Study Plan NEXT item exists
+    const actionBar = document.getElementById("master-msg-action-bar");
+    if (actionBar) {
+      const snap = this.app.getCommandSnapshot?.();
+      const next = snap?.studyPlan?.upNext;
+      if (next) {
+        const esc = (s) => this.app.studyPlanTracker?._esc?.(s) ?? String(s ?? "");
+        actionBar.innerHTML =
+          `<span class="master-msg-action-text">Next: <strong>${esc(next.topic)}</strong></span>` +
+          `<button class="btn btn-primary sp-mini-btn" type="button" id="master-msg-start-next-btn"><i class="fas fa-play"></i> Start</button>`;
+        actionBar.style.display = "flex";
+        document.getElementById("master-msg-start-next-btn")?.addEventListener("click", () => {
+          this.app.studyPlanTracker?.startTimerForItem?.(next.id);
+        });
+      } else {
+        actionBar.style.display = "none";
+      }
+    }
   }
 }
 // ─────────────────────────────────────────────────────────────────────────────
