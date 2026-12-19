@@ -5,8 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Discipline Tracker Pro</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' x='8' font-size='48'%3E%E2%8F%B1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-19-void-black" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-19-premium-sync" />
   </head>
   <body>
     <!-- Login Gate (shown by default until auth resolves) -->
@@ -126,6 +129,23 @@
         <div class="stat-card">
           <div class="stat-value stat-streak" id="streak-display">0</div>
           <div class="stat-label">Day Streak</div>
+        </div>
+      </div>
+
+      <!-- Synced Daily Target Bar (links Stats + Weekday/Sunday Toggle + Study Plan) -->
+      <div class="daily-target-bar" id="daily-target-bar">
+        <div class="daily-target-meta">
+          <div class="daily-target-left">
+            <span class="daily-target-mode" id="daily-target-mode">WEEKDAY TARGET</span>
+            <span class="daily-target-ratio" id="daily-target-ratio">0h 0m / 2h 0m</span>
+          </div>
+          <div class="daily-target-right">
+            <span class="daily-target-plan-pill" id="daily-target-plan-pill" style="display: none;"></span>
+            <span class="daily-target-pct" id="daily-target-pct">0%</span>
+          </div>
+        </div>
+        <div class="daily-target-track">
+          <div class="daily-target-fill" id="daily-target-fill" style="width: 0%;"></div>
         </div>
       </div>
 
@@ -836,6 +856,7 @@
                   <div>
                     <h3 class="sleep-journal-title"><i class="fas fa-book-open"></i> Night Journal</h3>
                     <p class="sleep-journal-subtitle">Write your end-of-day thoughts before sleep. Tonight's entry is required before a sleep session can start.</p>
+                    <div class="sleep-journal-sync-bar" id="sleep-journal-sync-bar" style="display: none;"></div>
                   </div>
                   <div class="sleep-journal-date" id="sleep-journal-date">Today</div>
                 </div>
@@ -1000,6 +1021,6 @@
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="firebase-service.js?v=2026-03-15-phase4"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2026-12-19-import-fix"></script>
+    <script type="module" src="assets/js/app.js?v=2026-12-19-premium-sync"></script>
   </body>
 </html>

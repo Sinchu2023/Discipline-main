@@ -1705,6 +1705,13 @@ class DisciplineTracker {
       "study-plan-upnext-text",
       "study-plan-upnext-start-btn",
       "study-plan-upnext-open-btn",
+      "daily-target-bar",
+      "daily-target-mode",
+      "daily-target-ratio",
+      "daily-target-plan-pill",
+      "daily-target-pct",
+      "daily-target-fill",
+      "sleep-journal-sync-bar",
       "view-insights",
       "insights-modal",
       "insights-content",
@@ -1977,6 +1984,8 @@ class DisciplineTracker {
       graph_tag: graphTag,
       missionTopic: task.missionTopic || task.topic || "",
       missionType: task.missionType || "",
+      missionCheckId: task.missionCheckId || "",
+      studyPlanItemId: task.studyPlanItemId || "",
       sourceAgnostic: !!task.sourceAgnostic,
       classification_json: {
         activity: task.description || task.name || "",
@@ -1992,6 +2001,99 @@ class DisciplineTracker {
     const cutoff = Number(CONFIG.SHADOW_DAY_CUTOFF_HOUR || 4);
     if (d.getHours() < cutoff) d.setDate(d.getDate() - 1);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  getCommandSnapshot() {
+    const todayStr = this.getDateString();
+    const productiveMins = Number(this.getProductiveMinutesForDate?.(todayStr) || 0);
+    const mode = this.trainerEngine?.getActiveTimetableMode?.() || "weekday";
+    const spMetrics = this.studyPlanTracker?.computeMetrics?.() || null;
+    const defaultTargetHrs = mode === "sunday" ? 8 : 2;
+    const rawTargetHrs = spMetrics?.settings
+      ? (mode === "sunday" ? spMetrics.settings.sundayHrs : spMetrics.settings.weekdayHrs)
+      : defaultTargetHrs;
+    const targetMins = Math.max(30, Math.round((Number(rawTargetHrs) || defaultTargetHrs) * 60));
+    const targetPct = Math.min(999, Math.round((productiveMins / targetMins) * 100));
+    const missionScoreText = this.elements?.["shadow-mission-score"]?.textContent || "0/100";
+    return {
+      todayStr,
+      productiveMins,
+      mode,
+      targetMins,
+      targetPct,
+      missionScoreText,
+      studyPlan: spMetrics
+        ? {
+            title: this.studyPlanTracker?.plan?.title || "Study Plan",
+            doneItems: spMetrics.totals.doneItems,
+            totalItems: spMetrics.totals.totalItems,
+            pct: spMetrics.totals.pct,
+            aheadBehindHrs: spMetrics.totals.aheadBehindHrs,
+            projectedFinishDate: spMetrics.totals.projectedFinishDate,
+            upNext: spMetrics.upNext,
+          }
+        : null,
+    };
+  }
+  renderDailyTargetBar() {
+    const modeEl = this.elements?.["daily-target-mode"] || document.getElementById("daily-target-mode");
+    const ratioEl = this.elements?.["daily-target-ratio"] || document.getElementById("daily-target-ratio");
+    const pillEl = this.elements?.["daily-target-plan-pill"] || document.getElementById("daily-target-plan-pill");
+    const pctEl = this.elements?.["daily-target-pct"] || document.getElementById("daily-target-pct");
+    const fillEl = this.elements?.["daily-target-fill"] || document.getElementById("daily-target-fill");
+    if (!modeEl || !ratioEl || !pctEl || !fillEl) return;
+    const snap = this.getCommandSnapshot();
+    const isSun = snap.mode === "sunday";
+    modeEl.textContent = isSun ? "SUNDAY TARGET" : "WEEKDAY TARGET";
+    modeEl.classList.toggle("is-sunday", isSun);
+    ratioEl.textContent = `${this.formatDuration(snap.productiveMins)} / ${this.formatDuration(snap.targetMins)}`;
+    pctEl.textContent = `${snap.targetPct}%`;
+    pctEl.classList.toggle("is-complete", snap.targetPct >= 100);
+    fillEl.style.width = `${Math.min(100, Math.max(0, snap.targetPct))}%`;
+    fillEl.classList.toggle("is-complete", snap.targetPct >= 100);
+    if (pillEl) {
+      if (snap.studyPlan) {
+        const ab = snap.studyPlan.aheadBehindHrs;
+        const abStr = `${ab >= 0 ? "+" : ""}${ab.toFixed(1)}h`;
+        pillEl.textContent = `Plan ${snap.studyPlan.pct}% · ${abStr}`;
+        pillEl.classList.toggle("is-ahead", ab >= 0);
+        pillEl.classList.toggle("is-behind", ab < 0);
+        pillEl.style.display = "inline-flex";
+      } else {
+        pillEl.style.display = "none";
+      }
+    }
+  }
+  emitChange(source = "unknown", opts = {}) {
+    if (this._emittingChange) return;
+    this._emittingChange = true;
+    try {
+      if (opts.recalcStudyPlan) {
+        this.studyPlanTracker?.syncFromTasks?.({
+          advanceItemId: opts.advanceItemId || null,
+          silent: !!opts.silentStudyPlan,
+        });
+      }
+      this.renderDailyTargetBar();
+      if (!opts.skipMission) {
+        this.trainerEngine?.syncMissionFromRoadmap?.({ rebuild: !!opts.rebuildMission });
+      }
+      this.studyPlanTracker?.renderUpNextStrip?.();
+      const spModal = this.elements?.["study-plan-modal"] || document.getElementById("study-plan-modal");
+      if (spModal && spModal.style.display === "flex") {
+        this.studyPlanTracker?.renderModal?.();
+      }
+      this.uiManager?.updateTaskRemaining?.(new Date());
+      if (!opts.skipShadow) {
+        this.shadowEngine?.refresh?.(false);
+      }
+      if (opts.refreshMessage) {
+        this.masterMessage?.render?.();
+      }
+    } catch (err) {
+      console.warn(`[emitChange:${source}]`, err);
+    } finally {
+      this._emittingChange = false;
+    }
   }
   parseDateKey(dateStr) {
     const [year, month, day] = String(dateStr || "")
@@ -2476,6 +2578,12 @@ class StopwatchManager {
         trainerEngine._activeMissionTargetMinutes = 0;
       }
     }
+    this.app.emitChange?.("stopwatch-stop", {
+      recalcStudyPlan: true,
+      advanceItemId: activeTask?.studyPlanItemId || null,
+      skipMission: true,
+      refreshMessage: true,
+    });
     this.reset();
   }
   reset() {
@@ -2702,8 +2810,14 @@ class TaskManager {
     });
     this.app.syncManager.flushQueue();
     this.refreshViews(true);
+    this.app.emitChange?.("task-add", {
+      recalcStudyPlan: !!normalized.studyPlanItemId,
+      skipMission: true,
+      skipShadow: true,
+    });
   }
   deleteTask(taskId) {
+    const removed = this.app.state.tasks.find((t) => t.id === taskId);
     this.app.state.tasks = this.app.state.tasks.filter(
       (task) => task.id !== taskId,
     );
@@ -2718,6 +2832,12 @@ class TaskManager {
       ts: Date.now(),
     });
     this.refreshViews();
+    this.app.emitChange?.("task-delete", {
+      recalcStudyPlan: !!removed?.studyPlanItemId,
+      skipMission: true,
+      skipShadow: true,
+      refreshMessage: true,
+    });
   }
   updateStats() {
     const today = this.app.getDateString();
@@ -2734,6 +2854,7 @@ class TaskManager {
 
     if (this.app.shadowEngine) this.app.shadowEngine.refresh();
     if (this.app.flowEngine) this.app.flowEngine.refresh();
+    this.app.renderDailyTargetBar?.();
   }
 
   // Return CSS class based on task category for proper visual distinction
@@ -3915,6 +4036,23 @@ class UIManager {
       this.setSleepJournalStatus(
         "Mood and daily thoughts are required before sleep starts.",
       );
+    }
+
+    const syncBar = this.app.elements?.["sleep-journal-sync-bar"] || document.getElementById("sleep-journal-sync-bar");
+    if (syncBar) {
+      const snap = this.app.getCommandSnapshot?.();
+      if (snap) {
+        const parts = [
+          `Today: <strong>${this.app.formatDuration(snap.productiveMins)}</strong> / ${this.app.formatDuration(snap.targetMins)} (${snap.targetPct}%)`,
+        ];
+        if (snap.studyPlan?.upNext) {
+          parts.push(`Next: <strong>${this.app.studyPlanTracker?._esc?.(snap.studyPlan.upNext.topic) || snap.studyPlan.upNext.topic}</strong>`);
+        }
+        syncBar.innerHTML = parts.join(" · ");
+        syncBar.style.display = "inline-flex";
+      } else {
+        syncBar.style.display = "none";
+      }
     }
   }
 
@@ -9434,9 +9572,10 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     }
     this.syncTimetableToggleUI(normalized);
     if (refreshUi) {
-      this.syncMissionFromRoadmap({ rebuild: true });
-      this.app.uiManager?.updateTaskRemaining?.(new Date());
-      this.app.shadowEngine?.refresh?.(false);
+      this.app.emitChange?.("timetable-mode", {
+        rebuildMission: true,
+        refreshMessage: false,
+      });
     }
     return normalized;
   }
@@ -13330,6 +13469,7 @@ class EventManager {
     // Private Study Plan Tracker (syllabus + progress live strictly in localStorage + Firebase)
     this.app.studyPlanTracker?.bindEvents?.();
     this.app.studyPlanTracker?.renderUpNextStrip?.();
+    this.app.renderDailyTargetBar?.();
   }
 }
 window.classifyActivity = (userInput) =>
@@ -13568,6 +13708,30 @@ class ExcelReportGenerator {
     addSheet("⏰ Punctuality", punctRows);
     addSheet("📊 Subject Stats", statsRows);
     addSheet("📋 Timetable", ttRows);
+
+    // Automatically include private Study Plan sheet when loaded locally
+    const spMetrics = this.app.studyPlanTracker?.computeMetrics?.();
+    if (spMetrics && spMetrics.items?.length) {
+      const spRows = [
+        ["#", "Phase", "Series", "Item", "Topic", "Type", "In Plan", "Raw hrs", "Study hrs", "Status", "Date Done", "Planned Date", "Notes"],
+        ...spMetrics.items.map((it, idx) => [
+          idx + 1,
+          it.phase,
+          it.series || "",
+          it.lecture || "",
+          it.topic || "",
+          it.type || "",
+          it.inPlan ? "Yes" : "No",
+          Number(it.rawHrs || 0),
+          Number((it.studyHrs || 0).toFixed(2)),
+          it.status || "Not started",
+          it.dateDone || "",
+          it.plannedDate || "",
+          it.notes || "",
+        ]),
+      ];
+      addSheet("Study Plan", spRows);
+    }
 
     const today = new Date().toISOString().slice(0, 10);
     XLSX.writeFile(wb, `discipline-report-${today}.xlsx`);
@@ -13873,7 +14037,18 @@ class MasterMessageManager {
       }
     }
 
-    return msgs.slice(0, 4);
+    // ── Line 4b: Synced Study Plan pulse (when imported) ──────────────────
+    const cmdSnap = this.app.getCommandSnapshot?.();
+    if (cmdSnap?.studyPlan?.upNext) {
+      const sp = cmdSnap.studyPlan;
+      const ab = sp.aheadBehindHrs;
+      const paceStr = ab >= 0 ? `${ab.toFixed(1)}h ahead` : `${Math.abs(ab).toFixed(1)}h behind`;
+      msgs.push(
+        `Study plan: ${sp.doneItems}/${sp.totalItems} done (${sp.pct}%, ${paceStr}). Next up: ${sp.upNext.topic}.`
+      );
+    }
+
+    return msgs.slice(0, 5);
   }
 
   render() {
@@ -14161,8 +14336,10 @@ class StudyPlanTracker {
     const inPlanItems = itemsOut.filter((it) => it.inPlan);
     const doneItems = inPlanItems.filter((it) => it.status === "Done");
     const doneStudyHrs = doneItems.reduce((sum, it) => sum + it.studyHrs, 0);
-    const dailyLogHrs = (plan.dailyLog || []).reduce((sum, row) => sum + (Number(row.actualHrs) || 0), 0);
-    const loggedHrs = dailyLogHrs > 0 ? dailyLogHrs : doneStudyHrs;
+    const manualLogHrs = (plan.dailyLog || []).reduce((sum, row) => sum + (Number(row.actualHrs) || 0), 0);
+    const autoLogHrs = Object.values(plan.autoLoggedHrs || {}).reduce((sum, h) => sum + (Number(h) || 0), 0);
+    const totalTrackedLogHrs = manualLogHrs + autoLogHrs;
+    const loggedHrs = totalTrackedLogHrs > 0 ? totalTrackedLogHrs : doneStudyHrs;
     const upNext = inPlanItems.find((it) => it.status !== "Done") || null;
 
     return {
@@ -14377,8 +14554,50 @@ class StudyPlanTracker {
     if (!this.plan) return;
     this.plan.updatedAt = Date.now();
     this.app.saveToStorage(CONFIG.STORAGE_KEYS.STUDY_PLAN, this.plan);
-    this.renderUpNextStrip();
-    this.renderModal();
+    this.app.emitChange?.("study-plan", { skipMission: true, skipShadow: true });
+  }
+
+  // Recalculate auto-tracked stopwatch hours strictly from tasks tagged with studyPlanItemId
+  syncFromTasks({ advanceItemId = null, silent = false } = {}) {
+    if (!this.plan || !Array.isArray(this.plan.items)) return;
+    const byDate = {};
+    const byItemMins = {};
+    (this.app.state?.tasks || []).forEach((task) => {
+      const itemId = task?.studyPlanItemId;
+      if (!itemId) return;
+      const mins = Math.max(0, Number(task.duration) || 0);
+      if (mins <= 0) return;
+      const dKey = task.date || this.app.getDateString();
+      byDate[dKey] = Number(((byDate[dKey] || 0) + mins / 60).toFixed(3));
+      byItemMins[itemId] = (byItemMins[itemId] || 0) + mins;
+    });
+
+    const prevHash = JSON.stringify({ d: this.plan.autoLoggedHrs || {}, i: this.plan.autoLoggedByItem || {} });
+    let mutated = prevHash !== JSON.stringify({ d: byDate, i: byItemMins });
+    this.plan.autoLoggedHrs = byDate;
+    this.plan.autoLoggedByItem = byItemMins;
+
+    if (advanceItemId) {
+      const item = this.plan.items.find((it) => it.id === advanceItemId);
+      if (item && item.status !== "Done") {
+        const loggedMins = byItemMins[advanceItemId] || 0;
+        const settings = { ...this._defaultSettings(), ...(this.plan.settings || {}) };
+        const estMins = Math.max(0, (Number(item.rawHrs) || 0) * this._multiplierForType(item.type, settings) * 60);
+        if (estMins > 0 && loggedMins >= estMins - 15) {
+          item.status = "Done";
+          item.dateDone = this.app.getDateString(new Date());
+          mutated = true;
+        } else if (!item.status || item.status === "Not started") {
+          item.status = "Pass 1";
+          mutated = true;
+        }
+      }
+    }
+
+    if (mutated && !silent) {
+      this.plan.updatedAt = Date.now();
+      this.app.saveToStorage(CONFIG.STORAGE_KEYS.STUDY_PLAN, this.plan);
+    }
   }
 
   cycleStatus(itemId) {
@@ -14747,6 +14966,7 @@ document.addEventListener("visibilitychange", () => {
       window.app.trainerEngine.syncMissionFromRoadmap({ rebuild: true });
     if (window.app.flowEngine) window.app.flowEngine.refresh();
     if (window.app.studyPlanTracker) window.app.studyPlanTracker.renderUpNextStrip();
+    window.app.renderDailyTargetBar?.();
     if (window.app.masterMessage) window.app.masterMessage.render();
   }
 });

@@ -5330,3 +5330,311 @@ header {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ── Premium Antigravity Monochrome Overhaul & Synced Daily Target Bar ──── */
+* {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Precision monospace for every clock, timer, and metric readout */
+#stopwatch,
+#current-time,
+#task-remaining,
+.mission-time-badge,
+.sp-num,
+#shadow-mission-score,
+.daily-target-ratio,
+.daily-target-pct,
+.prod-total-counter,
+.stat-value,
+.graph-kpi-value,
+.yi-value {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tight 3-step border-radius system */
+.btn,
+.task-input,
+.task-date-picker,
+.range-select,
+#task-response-draft-input,
+.sleep-journal-field select,
+.sleep-journal-field textarea,
+.sp-field input {
+  border-radius: 8px !important;
+}
+.shadow-goal-item,
+.favorite-card,
+.task-card,
+.graph-kpi,
+.yi-card,
+.active-task-card,
+.sp-kpi,
+.sp-phase-chip,
+.sp-upnext-strip,
+.sp-upnext-card,
+.sp-table-wrap,
+.sp-settings-panel,
+.daily-target-bar {
+  border-radius: 12px !important;
+}
+header,
+.date-display,
+.stat-card,
+.daily-mission-card,
+.stopwatch-container,
+.graph-card,
+.master-msg-card,
+.modal,
+.profile-menu,
+.pipeline-menu,
+.login-gate-card,
+.streak-popup {
+  border-radius: 16px !important;
+}
+
+/* Replace glossy 2015 Bootstrap button gradients with razor-sharp Antigravity buttons */
+.btn {
+  background: #0b0b0f;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  color: #e4e4e7;
+  box-shadow: none;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.btn:hover:not(:disabled) {
+  background: #14141a;
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.75);
+}
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* Signature monochrome primary CTA (crisp white on void black) */
+.btn-primary {
+  background: #f4f4f6 !important;
+  border: 1px solid #ffffff !important;
+  color: #050506 !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 20px rgba(0, 0, 0, 0.65) !important;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.8) !important;
+}
+
+/* Whisper-quiet semantic buttons (no loud solid paint slabs) */
+.btn-success {
+  background: rgba(52, 211, 153, 0.1) !important;
+  border: 1px solid rgba(52, 211, 153, 0.32) !important;
+  color: #6ee7b7 !important;
+  font-weight: 600 !important;
+}
+.btn-success:hover:not(:disabled) {
+  background: rgba(52, 211, 153, 0.18) !important;
+  border-color: rgba(52, 211, 153, 0.55) !important;
+  color: #a7f3d0 !important;
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.14) !important;
+}
+
+.btn-danger {
+  background: rgba(248, 113, 113, 0.08) !important;
+  border: 1px solid rgba(248, 113, 113, 0.26) !important;
+  color: #fca5a5 !important;
+  font-weight: 500 !important;
+}
+.btn-danger:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.16) !important;
+  border-color: rgba(248, 113, 113, 0.5) !important;
+  color: #fecaca !important;
+  box-shadow: 0 0 18px rgba(248, 113, 113, 0.14) !important;
+}
+
+.btn-warning {
+  background: rgba(251, 191, 36, 0.08) !important;
+  border: 1px solid rgba(251, 191, 36, 0.26) !important;
+  color: #fcd34d !important;
+  font-weight: 500 !important;
+}
+.btn-warning:hover:not(:disabled) {
+  background: rgba(251, 191, 36, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.48) !important;
+  color: #fde68a !important;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.12) !important;
+}
+
+/* Harmonized calm stat colors on pure black */
+.stat-productive { color: #6ee7b7 !important; }
+.stat-sleep { color: #a5b4fc !important; }
+.stat-total { color: #f4f4f6 !important; }
+.stat-streak { color: #fcd34d !important; }
+.stat-label {
+  font-size: 0.7rem !important;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #71717a !important;
+}
+
+/* Calm app title icon (monochrome silver instead of loud blue) */
+.app-title {
+  letter-spacing: 0.02em;
+  font-weight: 600 !important;
+}
+.app-title i {
+  color: #e4e4e7 !important;
+  opacity: 0.85;
+}
+
+/* Restrained task category left stripes */
+.task-card.sleep { border-left: 2.5px solid rgba(165, 180, 252, 0.75) !important; }
+.task-card.productive { border-left: 2.5px solid rgba(110, 231, 183, 0.78) !important; }
+.task-card.training { border-left: 2.5px solid rgba(252, 211, 77, 0.75) !important; }
+.task-card.study { border-left: 2.5px solid rgba(147, 197, 253, 0.78) !important; }
+.task-card.distraction { border-left: 2.5px solid rgba(252, 165, 165, 0.75) !important; }
+.task-card.misc { border-left: 2.5px solid rgba(161, 161, 170, 0.45) !important; }
+
+/* Stopwatch visual calm & authority */
+.stopwatch-display {
+  color: #ffffff !important;
+  text-shadow: 0 0 36px rgba(255, 255, 255, 0.09);
+  letter-spacing: 0.04em;
+}
+
+/* Quiet refined headers for sections */
+.shadow-mission-title,
+.graph-title,
+.section-title {
+  font-weight: 600 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase;
+  font-size: 0.74rem !important;
+  color: #a1a1aa !important;
+}
+.graph-title i,
+.section-title i {
+  color: #71717a;
+  margin-right: 4px;
+}
+
+/* Quiet current month & accents */
+.yi-trend-table tbody tr.yi-row-current td:first-child {
+  color: #e4e4e7;
+}
+.sp-upnext-card {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.06), #09090b 60%) !important;
+  border-color: rgba(251, 191, 36, 0.22) !important;
+}
+.sp-phase-bar-fill {
+  background: linear-gradient(90deg, #a1a1aa, #6ee7b7) !important;
+}
+
+/* ── Synced Daily Target Bar ────────────────────────────────────────────── */
+.daily-target-bar {
+  background: #050506;
+  border: 1px solid rgba(255, 255, 255, 0.062);
+  padding: 0.58rem 0.9rem 0.65rem;
+  margin-bottom: 0.65rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  animation: ag-fade-up 420ms var(--ease-smooth) 65ms both;
+}
+.daily-target-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.42rem;
+  flex-wrap: wrap;
+}
+.daily-target-left,
+.daily-target-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.daily-target-mode {
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #71717a;
+  text-transform: uppercase;
+}
+.daily-target-mode.is-sunday {
+  color: #fcd34d;
+}
+.daily-target-ratio {
+  font-size: 0.76rem;
+  color: #e4e4e7;
+  font-weight: 500;
+}
+.daily-target-plan-pill {
+  font-size: 0.68rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #a1a1aa;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+.daily-target-plan-pill.is-ahead {
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.28);
+  background: rgba(52, 211, 153, 0.08);
+}
+.daily-target-plan-pill.is-behind {
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.24);
+  background: rgba(248, 113, 113, 0.07);
+}
+.daily-target-pct {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #a1a1aa;
+}
+.daily-target-pct.is-complete {
+  color: #6ee7b7;
+}
+.daily-target-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.065);
+  overflow: hidden;
+}
+.daily-target-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e4e4e7, #f4f4f6);
+  transition: width 480ms var(--ease-smooth), background 320ms var(--ease-smooth);
+}
+.daily-target-fill.is-complete {
+  background: linear-gradient(90deg, #34d399, #6ee7b7);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.35);
+}
+
+/* Night journal live synced summary chip */
+.sleep-journal-sync-bar {
+  margin-top: 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  color: #a1a1aa;
+  padding: 0.32rem 0.65rem;
+  border-radius: 8px;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+}
+.sleep-journal-sync-bar strong {
+  color: #f4f4f6;
+  font-weight: 600;
+}
