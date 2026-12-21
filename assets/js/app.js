@@ -72,6 +72,7 @@ const CONFIG = {
     TASK_RESPONSE_DRAFT_SUNDAY: "discipline_tracker_task_response_draft_sunday",
     TIMETABLE_MODE: "discipline_tracker_timetable_mode",
     STUDY_PLAN: "discipline_tracker_study_plan",
+    CLOSED_LOOP: "discipline_tracker_closed_loop",
     SPIRAL_HABIT_TRACKER: "discipline_tracker_spiral_habit_tracker",
     STATS_RESET_AT: "discipline_tracker_stats_reset_at",
   },
@@ -1030,6 +1031,7 @@ class FirebaseCloudManager {
     await this.hydrateFavoritesFromCloudIfNeeded();
     await this.hydrateRoadmapFromCloudIfNeeded();
     await this.hydrateStudyPlanFromCloudIfNeeded();
+    await this.hydrateClosedLoopFromCloudIfNeeded();
 
     this.app.taskManager.initialize();
     this.app.shadowEngine.refresh(false);
@@ -1123,6 +1125,41 @@ class FirebaseCloudManager {
     }, 800);
   }
 
+  async hydrateClosedLoopFromCloudIfNeeded() {
+    if (!this.isReady) return;
+    try {
+      const ref = window.FirebaseServices.doc(this.db, "users", this.user.uid, "closedLoop", "main");
+      const snap = await window.FirebaseServices.getDoc(ref);
+      const localData = this.app.loadFromStorage(CONFIG.STORAGE_KEYS.CLOSED_LOOP);
+      if (snap.exists()) {
+        const cloudData = snap.data();
+        const localTs = Number(localData?.updatedAt || 0);
+        const cloudTs = Number(cloudData?.updatedAt || 0);
+        if (!localData || cloudTs >= localTs) {
+          this.app.closedLoopEngine?.setData(cloudData, { syncCloud: false });
+        } else {
+          this._scheduleClosedLoopWrite(localData);
+        }
+      } else if (localData && typeof localData === "object") {
+        this._scheduleClosedLoopWrite(localData);
+      }
+    } catch (err) {
+      console.warn("Closed-loop hydration failed:", err);
+    }
+  }
+
+  _scheduleClosedLoopWrite(data) {
+    if (!this.isReady || this.isHydratingCloudState) return;
+    if (this._closedLoopWriteTimer) clearTimeout(this._closedLoopWriteTimer);
+    this._closedLoopWriteTimer = setTimeout(() => {
+      this._closedLoopWriteTimer = null;
+      const ref = window.FirebaseServices.doc(this.db, "users", this.user.uid, "closedLoop", "main");
+      const payload = { ...(data || {}), updatedAt: Number(data?.updatedAt) || Date.now() };
+      window.FirebaseServices.setDoc(ref, payload)
+        .catch((e) => console.warn("Closed-loop sync failed:", e));
+    }, 800);
+  }
+
   // Debounced user-doc writer: batches rapid saves into ONE Firestore write.
   _scheduleUserDocWrite(patch) {
     if (!this.isReady || this.isHydratingCloudState) return;
@@ -1192,6 +1229,9 @@ class FirebaseCloudManager {
     }
     if (key === CONFIG.STORAGE_KEYS.STUDY_PLAN) {
       this._scheduleStudyPlanWrite(value);
+    }
+    if (key === CONFIG.STORAGE_KEYS.CLOSED_LOOP) {
+      this._scheduleClosedLoopWrite(value);
     }
     if (key === CONFIG.STORAGE_KEYS.FLOW_PROTOCOL)
       patch.flowProtocol = value || { byDate: {} };
@@ -1492,6 +1532,7 @@ class DisciplineTracker {
     this.shadowEngine = new ShadowEngine(this);
     this.trainerEngine = new TrainerEngine(this);
     this.studyPlanTracker = new StudyPlanTracker(this);
+    this.closedLoopEngine = new ClosedLoopEngine(this);
     this.flowEngine = new FlowProtocolEngine(this);
     this.graphManager = new GraphManager(this);
     this.eventManager = new EventManager(this);
@@ -1584,6 +1625,8 @@ class DisciplineTracker {
       "sleep-journal-thoughts",
       "sleep-journal-highlight",
       "sleep-journal-tomorrow",
+      "sleep-journal-next-tasks",
+      "sleep-journal-eft",
       "sleep-journal-status",
       "journal-save-btn",
       "journal-save-sleep-btn",
@@ -1861,7 +1904,10 @@ class DisciplineTracker {
   }
   isJournalEntryComplete(entry) {
     if (!entry || typeof entry !== "object") return false;
-    return !!(String(entry.mood || "").trim() && String(entry.thoughts || "").trim());
+    const hasMood = !!String(entry.mood || "").trim();
+    const hasThoughts = !!String(entry.thoughts || "").trim();
+    const hasShutdownPlan = !!String(entry.nextTasks || "").trim();
+    return hasMood && (hasThoughts || hasShutdownPlan);
   }
   saveJournalEntry(dateStr, entry) {
     if (!dateStr || !entry) return;
@@ -2497,6 +2543,7 @@ class StopwatchManager {
       if (this.app.trainerEngine?.syncMissionFromRoadmap) {
         this.app.trainerEngine.syncMissionFromRoadmap({ skipRender: true });
       }
+      this.app.closedLoopEngine?.onSessionStart?.(this.app.state.activeTask);
       this.startTicking();
     } finally {
       this.startGuardInFlight = false;
@@ -2534,17 +2581,19 @@ class StopwatchManager {
     });
     this.app.taskManager.addTask(entry);
 
-    // Execute network update asynchronously, unblocking UI thread immediately
+    // Clear local activeTask immediately and write "paused" to Firestore right away
+    // (avoids zombie "running" timers resurfacing on refresh or tab close)
+    this.app.saveToStorage(CONFIG.STORAGE_KEYS.ACTIVE_TASK, null);
     if (this.app.cloudManager?.setTimerState) {
-      setTimeout(() => {
-        this.app.cloudManager.setTimerState({
-          status: "paused",
-          startTime: null,
-          elapsedBeforePause: 0,
-          activeTask: null,
-        }).catch(e => console.warn("Timer stop cloud sync delayed", e));
-      }, 0);
+      this.app.cloudManager.setTimerState({
+        status: "paused",
+        startTime: null,
+        elapsedBeforePause: 0,
+        activeTask: null,
+      }).catch(e => console.warn("Timer stop cloud sync delayed", e));
     }
+    const stoppedMissionTarget = activeTask?.missionTargetMinutes ||
+      this.app.trainerEngine?._activeMissionTargetMinutes || 0;
     if (this.app.trainerEngine?.syncMissionFromRoadmap) {
       // Check if this was a timed mission task — if so do a full rebuild so the
       // tick mark appears automatically when target_minutes threshold is met.
@@ -2579,12 +2628,22 @@ class StopwatchManager {
         trainerEngine._activeMissionTargetMinutes = 0;
       }
     }
+    const stoppedDurationMins = Math.round(totalElapsed / 60000) || 1;
     this.app.emitChange?.("stopwatch-stop", {
       recalcStudyPlan: true,
       advanceItemId: activeTask?.studyPlanItemId || null,
       skipMission: true,
       refreshMessage: true,
     });
+    try {
+      this.app.closedLoopEngine?.onSessionStop?.({
+        task: activeTask,
+        elapsedMinutes: stoppedDurationMins,
+        targetMinutes: stoppedMissionTarget,
+      });
+    } catch (err) {
+      console.warn("Closed-loop stop hook skipped:", err);
+    }
     this.reset();
   }
   reset() {
@@ -2605,8 +2664,27 @@ class StopwatchManager {
       this.app.trainerEngine.syncMissionFromRoadmap({ skipRender: true });
     }
   }
+  isStaleActiveTask(activeTask) {
+    if (!activeTask?.startTime) return true;
+    const started = Number(activeTask.startTime);
+    if (!Number.isFinite(started) || started <= 0) return true;
+    const ageMs = Date.now() - started;
+    if (ageMs < -60000) return true; // invalid future clock jump
+    const isSleep = activeTask.category === "Sleep";
+    const maxAgeMs = (isSleep ? 18 : 14) * 3600000;
+    return ageMs > maxAgeMs;
+  }
+
   resumeActiveTask(activeTask) {
     if (!activeTask?.startTime || this.isRunning) return;
+    if (this.isStaleActiveTask(activeTask)) {
+      this.app.state.activeTask = null;
+      this.app.saveToStorage(CONFIG.STORAGE_KEYS.ACTIVE_TASK, null);
+      if (this.app.elements["active-task-indicator"]) {
+        this.app.elements["active-task-indicator"].style.display = "none";
+      }
+      return;
+    }
     this.startTime = Number(activeTask.startTime);
     this.elapsedBeforePause = Number(activeTask.elapsedBeforePause || 0);
     this.isRunning = true;
@@ -2621,6 +2699,9 @@ class StopwatchManager {
     this.app.elements["active-task-start"].textContent =
       this.app.formatTime(activeTask.startTime);
     this.app.elements["active-task-indicator"].style.display = "block";
+    try {
+      this.app.closedLoopEngine?.onSessionStart?.(activeTask);
+    } catch (err) {}
     this.startTicking();
   }
 
@@ -2659,15 +2740,26 @@ class StopwatchManager {
     const activeTask = timerState.activeTask;
     const startTime = Number(timerState.startTime);
     if (!activeTask || !startTime) return;
+    const candidate = {
+      ...activeTask,
+      startTime,
+      elapsedBeforePause: Number(timerState.elapsedBeforePause || 0),
+    };
+    // Clear stale/abandoned cloud timers instead of auto-starting ghost tasks
+    if (this.isStaleActiveTask(candidate)) {
+      this.app.cloudManager?.setTimerState?.({
+        status: "paused",
+        startTime: null,
+        elapsedBeforePause: 0,
+        activeTask: null,
+      }).catch(() => {});
+      return;
+    }
 
     // Check if we are already perfectly synced
     if (this.isRunning && this.startTime === startTime) return;
 
-    this.resumeActiveTask({
-      ...activeTask,
-      startTime,
-      elapsedBeforePause: Number(timerState.elapsedBeforePause || 0),
-    });
+    this.resumeActiveTask(candidate);
     this.app.saveToStorage(CONFIG.STORAGE_KEYS.ACTIVE_TASK, {
       ...activeTask,
       startTime,
@@ -4003,6 +4095,8 @@ class UIManager {
       thoughts: (this.app.elements["sleep-journal-thoughts"]?.value || "").trim(),
       highlight: (this.app.elements["sleep-journal-highlight"]?.value || "").trim(),
       tomorrow: (this.app.elements["sleep-journal-tomorrow"]?.value || "").trim(),
+      nextTasks: (this.app.elements["sleep-journal-next-tasks"]?.value || "").trim(),
+      eftAnchor: (this.app.elements["sleep-journal-eft"]?.value || "").trim(),
     };
   }
 
@@ -4035,6 +4129,10 @@ class UIManager {
       this.app.elements["sleep-journal-highlight"].value = entry.highlight || "";
     if (this.app.elements["sleep-journal-tomorrow"])
       this.app.elements["sleep-journal-tomorrow"].value = entry.tomorrow || "";
+    if (this.app.elements["sleep-journal-next-tasks"])
+      this.app.elements["sleep-journal-next-tasks"].value = entry.nextTasks || "";
+    if (this.app.elements["sleep-journal-eft"])
+      this.app.elements["sleep-journal-eft"].value = entry.eftAnchor || "";
 
     if (this.app.isJournalEntryComplete(entry)) {
       this.setSleepJournalStatus("Tonight's journal is saved.", "is-success");
@@ -4113,6 +4211,8 @@ class UIManager {
           `Thoughts: ${entry.thoughts || "-"}`,
           `Best Part: ${entry.highlight || "-"}`,
           `Tomorrow Focus: ${entry.tomorrow || "-"}`,
+          `Tomorrow Plan: ${entry.nextTasks || "-"}`,
+          `Positive Future Cue: ${entry.eftAnchor || "-"}`,
           "",
         ].join("\n");
       })
@@ -9996,13 +10096,13 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       }
     }, { passive: true });
 
-    // ── Click-to-start: clicking a task title immediately starts the timer ──
+    // ── Click-to-start: ONLY intentional clicks directly on .mission-title ──
     document.addEventListener("click", (e) => {
-      // Match clicks on .mission-title span or .mission-copy div (but not checkbox)
-      const titleEl = e.target.closest(".mission-title") || e.target.closest(".mission-copy");
+      // Ignore checkboxes, inputs, buttons, time badges, and text selection drags
+      if (e.target.closest(".mission-check, input, button, label, .mission-time-badge")) return;
+      if (typeof window.getSelection === "function" && String(window.getSelection()?.toString() || "").trim()) return;
+      const titleEl = e.target.closest(".mission-title");
       if (!titleEl) return;
-      // Don't trigger if the click landed on or inside the checkbox
-      if (e.target.closest(".mission-check") || e.target.type === "checkbox") return;
       const row = titleEl.closest(".shadow-goal-item");
       if (!row) return;
       const checkId = row.dataset.checkId;
@@ -13638,6 +13738,8 @@ class EventManager {
     // Private Study Plan Tracker (syllabus + progress live strictly in localStorage + Firebase)
     this.app.studyPlanTracker?.bindEvents?.();
     this.app.studyPlanTracker?.renderUpNextStrip?.();
+    this.app.closedLoopEngine?.bindEvents?.();
+    this.app.closedLoopEngine?.renderReservePill?.();
     this.app.renderDailyTargetBar?.();
   }
 }
@@ -13967,7 +14069,8 @@ class MasterMessageManager {
       d.setDate(d.getDate() - i);
       const dateStr = this.app.getDateString(d);
       const mins = this.app.getProductiveMinutesForDate(dateStr, tasks);
-      if (mins >= shadowTarget) {
+      const reserved = !!this.app.closedLoopEngine?.isDateReserved?.(dateStr);
+      if (mins >= shadowTarget || reserved) {
         streak++;
       } else {
         break; // consecutive run broken
@@ -14243,6 +14346,9 @@ class MasterMessageManager {
       this._refreshBound = true;
       refreshBtn.addEventListener("click", () => this.render());
     }
+
+    // Closed-Loop carry-forward: yesterday's specific shutdown plan + positive EFT cue
+    this.app.closedLoopEngine?.renderMasterCarryover?.();
 
     bubblesEl.innerHTML = "";
     let messages = [];
@@ -15146,6 +15252,601 @@ class StudyPlanTracker {
   }
 }
 
+// =============================================================================
+// ClosedLoopEngine — Research-backed active self-regulation layer
+//   1. Specific Before-Sleep Shutdown + Morning Carry-Forward (Scullin 2018; Masicampo 2011; EFT)
+//   2. 15-Second "Ready-to-Resume" Exit Gate (Leroy 2009 — Attention Residue)
+//   3. JITAI IF-THEN Trigger Engine (Nahum-Shani 2018; Gollwitzer & Sheeran 2006; WOOP)
+//   4. Monthly Emergency Reserves (Sharif & Shu 2021 — anti "what-the-hell effect")
+// All data lives strictly in localStorage + private Firestore users/{uid}/closedLoop/main.
+// =============================================================================
+class ClosedLoopEngine {
+  static MAX_MONTHLY_RESERVES = 2;
+  static DEFAULT_RULES = [
+    {
+      id: "stuck",
+      label: "Stuck",
+      ifText: "I feel stuck for 3+ minutes",
+      thenText: "Write the exact question on paper and attempt one tiny step for 5 minutes.",
+      hits: 0,
+    },
+    {
+      id: "tired",
+      label: "Tired",
+      ifText: "My energy suddenly drops",
+      thenText: "Stand up, drink water, take a 2-minute reset, then do a 15-minute light review block.",
+      hits: 0,
+    },
+    {
+      id: "phone",
+      label: "Phone",
+      ifText: "I feel the urge to check my phone",
+      thenText: "Place the phone out of reach and give 7 uninterrupted minutes before reconsidering.",
+      hits: 0,
+    },
+    {
+      id: "overwhelmed",
+      label: "Overwhelmed",
+      ifText: "The block feels too big to start",
+      thenText: "Shrink it to one page or one single problem and begin right away.",
+      hits: 0,
+    },
+  ];
+
+  constructor(app) {
+    this.app = app;
+    this.data = this._loadLocal();
+    this._pendingResumeTopic = null;
+    this._selectedObstacleId = null;
+    this._eventsBound = false;
+  }
+
+  _esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  _defaultData() {
+    return {
+      rules: ClosedLoopEngine.DEFAULT_RULES.map((r) => ({ ...r })),
+      resumeNotes: {},
+      reserves: { monthKey: this._getMonthKey(), usedDates: [] },
+      carryoverChecked: {},
+      updatedAt: 0,
+    };
+  }
+
+  _normalizeData(raw) {
+    const base = this._defaultData();
+    if (!raw || typeof raw !== "object") return base;
+    const rawRules = Array.isArray(raw.rules) && raw.rules.length ? raw.rules : base.rules;
+    const rules = rawRules.map((r, i) => ({
+      id: String(r.id || `rule-${i}`).toLowerCase().replace(/[^a-z0-9_-]/g, ""),
+      label: String(r.label || "Trigger").trim().slice(0, 24),
+      ifText: String(r.ifText || "").trim().slice(0, 140),
+      thenText: String(r.thenText || "").trim().slice(0, 240),
+      hits: Math.max(0, Number(r.hits) || 0),
+    }));
+    const monthKey = this._getMonthKey();
+    const rawRes = raw.reserves && typeof raw.reserves === "object" ? raw.reserves : {};
+    const usedDates = rawRes.monthKey === monthKey && Array.isArray(rawRes.usedDates)
+      ? [...new Set(rawRes.usedDates.filter((d) => typeof d === "string"))]
+      : [];
+    return {
+      rules,
+      resumeNotes: raw.resumeNotes && typeof raw.resumeNotes === "object" ? { ...raw.resumeNotes } : {},
+      reserves: { monthKey, usedDates },
+      carryoverChecked: raw.carryoverChecked && typeof raw.carryoverChecked === "object" ? { ...raw.carryoverChecked } : {},
+      updatedAt: Number(raw.updatedAt) || 0,
+    };
+  }
+
+  _loadLocal() {
+    try {
+      const saved = this.app.loadFromStorage(CONFIG.STORAGE_KEYS.CLOSED_LOOP);
+      return this._normalizeData(saved);
+    } catch (e) {
+      return this._defaultData();
+    }
+  }
+
+  _save({ syncCloud = true } = {}) {
+    this.data.updatedAt = Date.now();
+    if (syncCloud) {
+      this.app.saveToStorage(CONFIG.STORAGE_KEYS.CLOSED_LOOP, this.data);
+    } else {
+      try {
+        localStorage.setItem(CONFIG.STORAGE_KEYS.CLOSED_LOOP, JSON.stringify(this.data));
+      } catch (e) {}
+    }
+    this.renderReservePill();
+  }
+
+  setData(cloudData, { syncCloud = false } = {}) {
+    this.data = this._normalizeData(cloudData);
+    this._save({ syncCloud });
+    this.renderMasterCarryover();
+    if (document.getElementById("closed-loop-modal")?.style.display === "flex") {
+      this.renderModal();
+    }
+  }
+
+  _getMonthKey(dateObj = new Date()) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    return `${y}-${m}`;
+  }
+
+  _ensureCurrentMonthReserves() {
+    const nowMonth = this._getMonthKey();
+    if (this.data.reserves?.monthKey !== nowMonth) {
+      this.data.reserves = { monthKey: nowMonth, usedDates: [] };
+    }
+  }
+
+  _topicKey(nameOrTask) {
+    const raw = typeof nameOrTask === "string"
+      ? nameOrTask
+      : (nameOrTask?.missionTopic || nameOrTask?.name || nameOrTask?.description || nameOrTask?.subcategory || "");
+    const cleaned = String(raw || "")
+      .toLowerCase()
+      .replace(/^[a-z0-9 ]+:\s*/, "")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 64);
+    return cleaned || "";
+  }
+
+  getRemainingReserves() {
+    this._ensureCurrentMonthReserves();
+    const used = Array.isArray(this.data.reserves.usedDates) ? this.data.reserves.usedDates.length : 0;
+    return Math.max(0, ClosedLoopEngine.MAX_MONTHLY_RESERVES - used);
+  }
+
+  isDateReserved(dateStr) {
+    if (!dateStr) return false;
+    return Array.isArray(this.data.reserves?.usedDates) && this.data.reserves.usedDates.includes(dateStr);
+  }
+
+  useReserveForToday() {
+    this._ensureCurrentMonthReserves();
+    const today = this.app.getDateString();
+    if (this.isDateReserved(today)) return { ok: false, msg: "Today already uses a reserve." };
+    if (this.getRemainingReserves() <= 0) return { ok: false, msg: "No emergency reserves left this month." };
+    this.data.reserves.usedDates.push(today);
+    this._save();
+    this.app.masterMessage?.render?.();
+    this.renderModal();
+    return { ok: true, msg: "Reserve active for today. Your streak stays protected — reset and come back stronger tomorrow." };
+  }
+
+  undoReserveForToday() {
+    this._ensureCurrentMonthReserves();
+    const today = this.app.getDateString();
+    const next = (this.data.reserves.usedDates || []).filter((d) => d !== today);
+    if (next.length === (this.data.reserves.usedDates || []).length) return false;
+    this.data.reserves.usedDates = next;
+    this._save();
+    this.app.masterMessage?.render?.();
+    this.renderModal();
+    return true;
+  }
+
+  renderReservePill() {
+    const textEl = document.getElementById("closed-loop-pill-text");
+    const pill = document.getElementById("closed-loop-pill");
+    if (!textEl || !pill) return;
+    const rem = this.getRemainingReserves();
+    const todayUsed = this.isDateReserved(this.app.getDateString());
+    textEl.textContent = todayUsed ? `Reserved · ${rem}/${ClosedLoopEngine.MAX_MONTHLY_RESERVES}` : `${rem}/${ClosedLoopEngine.MAX_MONTHLY_RESERVES}`;
+    pill.classList.toggle("is-reserved", todayUsed);
+    pill.classList.toggle("is-empty", rem === 0);
+  }
+
+  // ── Leroy (2009): Ready-to-Resume Exit Gate ──────────────────────────────
+  getResumeNote(nameOrTask) {
+    const key = this._topicKey(nameOrTask);
+    if (!key) return null;
+    return this.data.resumeNotes?.[key] || null;
+  }
+
+  saveResumeNote(nameOrTask, text) {
+    const key = this._topicKey(nameOrTask);
+    const cleaned = String(text || "").trim().slice(0, 140);
+    if (!key || !cleaned) return false;
+    const label = typeof nameOrTask === "string"
+      ? nameOrTask
+      : (nameOrTask?.missionTopic || nameOrTask?.name || nameOrTask?.subcategory || "Session");
+    this.data.resumeNotes = {
+      ...(this.data.resumeNotes || {}),
+      [key]: { text: cleaned, label: String(label).slice(0, 60), savedAt: Date.now() },
+    };
+    this._save();
+    return true;
+  }
+
+  deleteResumeNote(key) {
+    if (!key || !this.data.resumeNotes?.[key]) return;
+    delete this.data.resumeNotes[key];
+    this._save();
+    this.renderModal();
+  }
+
+  onSessionStart(activeTask) {
+    // Hide stop-time bars once the user starts focusing again
+    const gate = document.getElementById("cl-resume-gate");
+    if (gate) gate.style.display = "none";
+    const jitai = document.getElementById("cl-jitai-bar");
+    if (jitai) jitai.style.display = "none";
+
+    const badge = document.getElementById("cl-resume-badge");
+    if (!badge) return;
+    if (!activeTask || activeTask.category === "Sleep") {
+      badge.style.display = "none";
+      return;
+    }
+    const note = this.getResumeNote(activeTask);
+    if (note?.text) {
+      badge.innerHTML = `<i class="fas fa-bookmark"></i> <span>Restart from: <strong>${this._esc(note.text)}</strong></span>`;
+      badge.style.display = "flex";
+    } else {
+      badge.style.display = "none";
+    }
+  }
+
+  onSessionStop({ task, elapsedMinutes = 0, targetMinutes = 0 } = {}) {
+    const badge = document.getElementById("cl-resume-badge");
+    if (badge) badge.style.display = "none";
+    if (!task || task.category === "Sleep") return;
+
+    const isDistraction = task.category === "Time Waste / Distraction";
+    const isProductive = !!this.app.isProductiveCategory?.(task.category);
+    const stoppedEarly = isProductive && targetMinutes >= 20 && elapsedMinutes >= 2 && elapsedMinutes < Math.ceil(targetMinutes * 0.8);
+
+    // 1. Show 15-second Ready-to-Resume gate after productive work sessions
+    if (isProductive && elapsedMinutes >= 2) {
+      const gate = document.getElementById("cl-resume-gate");
+      const topicEl = document.getElementById("cl-resume-topic");
+      const inputEl = document.getElementById("cl-resume-input");
+      if (gate && inputEl) {
+        this._pendingResumeTopic = task;
+        const label = task.missionTopic || task.name || task.subcategory || "Task";
+        if (topicEl) topicEl.textContent = label;
+        const existing = this.getResumeNote(task);
+        inputEl.value = existing?.text || "";
+        gate.style.display = "block";
+      }
+    }
+
+    // 2. JITAI Decision Point ONLY on distraction or early slip (zero spam!)
+    if (isDistraction || stoppedEarly) {
+      this.showJitaiBar(isDistraction ? "distraction" : "early-stop");
+    }
+  }
+
+  showJitaiBar(reason = "early-stop") {
+    const bar = document.getElementById("cl-jitai-bar");
+    const chipsEl = document.getElementById("cl-jitai-chips");
+    const actionEl = document.getElementById("cl-jitai-action");
+    if (!bar || !chipsEl || !actionEl) return;
+    this._selectedObstacleId = null;
+    actionEl.style.display = "none";
+    actionEl.innerHTML = "";
+    chipsEl.innerHTML = (this.data.rules || [])
+      .map((r) => `<button class="cl-chip" type="button" data-cl-obstacle="${this._esc(r.id)}">${this._esc(r.label)}</button>`)
+      .join("");
+    const labelEl = bar.querySelector(".cl-inline-label");
+    if (labelEl) {
+      labelEl.innerHTML = reason === "distraction"
+        ? `<i class="fas fa-bolt"></i> What pulled you off track?`
+        : `<i class="fas fa-bolt"></i> Stopped early — what got in the way?`;
+    }
+    bar.style.display = "block";
+  }
+
+  selectObstacle(ruleId) {
+    const rule = (this.data.rules || []).find((r) => r.id === ruleId);
+    if (!rule) return;
+    rule.hits = (Number(rule.hits) || 0) + 1;
+    this._selectedObstacleId = ruleId;
+    this._save();
+
+    document.querySelectorAll("#cl-jitai-chips .cl-chip").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.clObstacle === ruleId);
+    });
+
+    const latestEft = this._getLatestEftAnchor();
+    const actionEl = document.getElementById("cl-jitai-action");
+    if (actionEl) {
+      actionEl.innerHTML =
+        `<div class="cl-jitai-then"><strong>THEN:</strong> ${this._esc(rule.thenText)}</div>` +
+        (latestEft ? `<div class="cl-jitai-eft"><i class="fas fa-sparkles"></i> ${this._esc(latestEft)}</div>` : "") +
+        `<div class="cl-jitai-meta">Logged (${rule.hits}× total) — keep moving forward.</div>`;
+      actionEl.style.display = "block";
+    }
+  }
+
+  _getLatestEftAnchor() {
+    const entries = this.app.state?.journalEntries || {};
+    const keys = Object.keys(entries).sort().reverse();
+    for (const k of keys) {
+      const eft = String(entries[k]?.eftAnchor || "").trim();
+      if (eft) return eft;
+    }
+    return "";
+  }
+
+  // ── Scullin (2018) + Masicampo (2011): Morning Carry-Forward ─────────────
+  getLatestCarryover() {
+    const today = this.app.getDateString();
+    const entries = this.app.state?.journalEntries || {};
+    const pastDates = Object.keys(entries).filter((d) => d < today).sort().reverse();
+    for (const dateStr of pastDates) {
+      const e = entries[dateStr];
+      if (!e) continue;
+      const lines = String(e.nextTasks || "")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const fallback = !lines.length && String(e.tomorrow || "").trim()
+        ? [String(e.tomorrow).trim()]
+        : [];
+      const tasks = lines.length ? lines : fallback;
+      const eft = String(e.eftAnchor || "").trim();
+      if (tasks.length || eft) {
+        return { sourceDate: dateStr, tasks, eft };
+      }
+      // Stop looking past the most recent journal date that exists with no tasks
+      break;
+    }
+    return null;
+  }
+
+  renderMasterCarryover() {
+    const el = document.getElementById("master-msg-carryover");
+    if (!el) return;
+    const carry = this.getLatestCarryover();
+    if (!carry || (!carry.tasks.length && !carry.eft)) {
+      el.style.display = "none";
+      el.innerHTML = "";
+      return;
+    }
+    const today = this.app.getDateString();
+    const checkedMap = this.data.carryoverChecked?.[today] || {};
+    const itemsHtml = carry.tasks
+      .map((t, idx) => {
+        const key = `${carry.sourceDate}:${idx}`;
+        const done = !!checkedMap[key];
+        return `<label class="cl-carry-item ${done ? "is-done" : ""}">` +
+          `<input type="checkbox" data-cl-carry="${this._esc(key)}" ${done ? "checked" : ""} />` +
+          `<span>${this._esc(t)}</span>` +
+          `</label>`;
+      })
+      .join("");
+    el.innerHTML =
+      `<div class="cl-carry-head">` +
+        `<span><i class="fas fa-moon"></i> From ${this._esc(carry.sourceDate)} Shutdown</span>` +
+      `</div>` +
+      (itemsHtml ? `<div class="cl-carry-list">${itemsHtml}</div>` : "") +
+      (carry.eft ? `<div class="cl-carry-eft"><strong>Future cue:</strong> ${this._esc(carry.eft)}</div>` : "");
+    el.style.display = "block";
+  }
+
+  // ── Modal: Reserves + WOOP IF-THEN + Saved Restart Notes ────────────────
+  openModal() {
+    const modal = document.getElementById("closed-loop-modal");
+    if (!modal) return;
+    this.renderModal();
+    modal.style.display = "flex";
+  }
+
+  closeModal() {
+    const modal = document.getElementById("closed-loop-modal");
+    if (modal) modal.style.display = "none";
+  }
+
+  renderModal() {
+    this._ensureCurrentMonthReserves();
+    const rem = this.getRemainingReserves();
+    const today = this.app.getDateString();
+    const usedToday = this.isDateReserved(today);
+
+    const countEl = document.getElementById("cl-reserve-count");
+    if (countEl) countEl.textContent = `${rem} / ${ClosedLoopEngine.MAX_MONTHLY_RESERVES}`;
+    const tokensEl = document.getElementById("cl-reserve-tokens");
+    if (tokensEl) {
+      let html = "";
+      for (let i = 0; i < ClosedLoopEngine.MAX_MONTHLY_RESERVES; i++) {
+        const active = i < rem;
+        html += `<span class="cl-token ${active ? "is-available" : "is-used"}">` +
+          `<i class="fas fa-shield-halved"></i> ${active ? "Available" : "Used"}</span>`;
+      }
+      if (this.data.reserves.usedDates.length) {
+        html += `<span class="cl-token-dates">Used: ${this._esc(this.data.reserves.usedDates.join(", "))}</span>`;
+      }
+      tokensEl.innerHTML = html;
+    }
+    const useBtn = document.getElementById("cl-use-reserve-btn");
+    const undoBtn = document.getElementById("cl-undo-reserve-btn");
+    if (useBtn) {
+      useBtn.disabled = usedToday || rem <= 0;
+      useBtn.style.display = usedToday ? "none" : "inline-flex";
+    }
+    if (undoBtn) undoBtn.style.display = usedToday ? "inline-flex" : "none";
+
+    const rulesList = document.getElementById("cl-rules-list");
+    if (rulesList) {
+      rulesList.innerHTML = (this.data.rules || []).map((r) =>
+        `<div class="cl-rule-card" data-cl-rule-id="${this._esc(r.id)}">` +
+          `<div class="cl-rule-top">` +
+            `<span class="cl-rule-label">${this._esc(r.label)}</span>` +
+            `<span class="cl-rule-hits">${r.hits}× hit</span>` +
+          `</div>` +
+          `<div class="cl-rule-if"><strong>IF:</strong> ${this._esc(r.ifText)}</div>` +
+          `<label class="cl-rule-then-wrap"><span><strong>THEN:</strong></span>` +
+            `<input type="text" class="cl-input" data-cl-rule-then="${this._esc(r.id)}" maxlength="240" value="${this._esc(r.thenText)}" />` +
+          `</label>` +
+        `</div>`
+      ).join("");
+    }
+
+    const resumeList = document.getElementById("cl-resume-list");
+    if (resumeList) {
+      const entries = Object.entries(this.data.resumeNotes || {})
+        .sort((a, b) => (b[1]?.savedAt || 0) - (a[1]?.savedAt || 0));
+      if (!entries.length) {
+        resumeList.innerHTML = `<div class="cl-empty">No restart notes yet — stop any productive block to save your exact restart point.</div>`;
+      } else {
+        resumeList.innerHTML = entries.map(([key, note]) =>
+          `<div class="cl-resume-row">` +
+            `<div><strong>${this._esc(note.label || key)}:</strong> <span>${this._esc(note.text)}</span></div>` +
+            `<button class="cl-inline-close" type="button" data-cl-del-resume="${this._esc(key)}" title="Clear">&times;</button>` +
+          `</div>`
+        ).join("");
+      }
+    }
+  }
+
+  // ── Optional offline Ollama (qwen2.5:3b) rule sharpener ──────────────────
+  async refineRulesWithAI() {
+    const statusEl = document.getElementById("cl-ai-status");
+    const btn = document.getElementById("cl-ai-refine-btn");
+    if (statusEl) statusEl.textContent = "Connecting to local Ollama (qwen2.5:3b)...";
+    if (btn) btn.disabled = true;
+    try {
+      const baseUrl = CONFIG.OLLAMA?.BASE_URL || "http://localhost:11434";
+      const model = CONFIG.OLLAMA?.MODEL || "qwen2.5:3b";
+      const summary = this.data.rules
+        .map((r) => `- ${r.id} (${r.hits} hits): IF ${r.ifText} => THEN ${r.thenText}`)
+        .join("\n");
+      const prompt = [
+        "Improve these WOOP IF-THEN study recovery rules so each THEN action is concrete, physical, and doable in 2 to 5 minutes.",
+        "Return ONLY valid JSON array: [{\"id\":\"stuck\",\"thenText\":\"...\"}, ...]. No extra text.",
+        "",
+        summary,
+      ].join("\n");
+      const res = await fetch(`${baseUrl}/api/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model, prompt, stream: false, options: { temperature: 0.3 } }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const raw = String(json.response || "").replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
+      const start = raw.indexOf("[");
+      const end = raw.lastIndexOf("]");
+      if (start < 0 || end <= start) throw new Error("Invalid AI JSON response.");
+      const updates = JSON.parse(raw.slice(start, end + 1));
+      let applied = 0;
+      if (Array.isArray(updates)) {
+        updates.forEach((u) => {
+          const rule = this.data.rules.find((r) => r.id === u?.id);
+          const nextThen = String(u?.thenText || "").trim().slice(0, 240);
+          if (rule && nextThen) {
+            rule.thenText = nextThen;
+            applied++;
+          }
+        });
+      }
+      if (!applied) throw new Error("No rule updates returned.");
+      this._save();
+      this.renderModal();
+      if (statusEl) statusEl.textContent = `Sharpened ${applied} rule(s) using local ${model}.`;
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `Local AI unavailable (${err?.message || "offline"}). Start Ollama to refine rules.`;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  bindEvents() {
+    if (this._eventsBound) return;
+    this._eventsBound = true;
+
+    document.getElementById("closed-loop-pill")?.addEventListener("click", () => this.openModal());
+    document.getElementById("close-closed-loop-modal")?.addEventListener("click", () => this.closeModal());
+    document.getElementById("close-closed-loop-footer-btn")?.addEventListener("click", () => this.closeModal());
+    document.getElementById("closed-loop-modal")?.addEventListener("click", (e) => {
+      if (e.target.id === "closed-loop-modal") this.closeModal();
+    });
+
+    document.getElementById("cl-use-reserve-btn")?.addEventListener("click", () => {
+      const res = this.useReserveForToday();
+      const status = document.getElementById("cl-reserve-status");
+      if (status) status.textContent = res.msg;
+    });
+    document.getElementById("cl-undo-reserve-btn")?.addEventListener("click", () => {
+      this.undoReserveForToday();
+      const status = document.getElementById("cl-reserve-status");
+      if (status) status.textContent = "Reserve restored for this month.";
+    });
+    document.getElementById("cl-ai-refine-btn")?.addEventListener("click", () => this.refineRulesWithAI());
+
+    document.getElementById("cl-resume-skip-btn")?.addEventListener("click", () => {
+      const gate = document.getElementById("cl-resume-gate");
+      if (gate) gate.style.display = "none";
+      this._pendingResumeTopic = null;
+    });
+    const submitResume = () => {
+      const input = document.getElementById("cl-resume-input");
+      const val = input?.value?.trim() || "";
+      if (val && this._pendingResumeTopic) {
+        this.saveResumeNote(this._pendingResumeTopic, val);
+        this.app.showToast?.("Restart note saved — loop closed");
+      }
+      const gate = document.getElementById("cl-resume-gate");
+      if (gate) gate.style.display = "none";
+      this._pendingResumeTopic = null;
+    };
+    document.getElementById("cl-resume-save-btn")?.addEventListener("click", submitResume);
+    document.getElementById("cl-resume-input")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); submitResume(); }
+    });
+
+    document.getElementById("cl-jitai-close-btn")?.addEventListener("click", () => {
+      const bar = document.getElementById("cl-jitai-bar");
+      if (bar) bar.style.display = "none";
+    });
+    document.getElementById("cl-jitai-chips")?.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-cl-obstacle]");
+      if (chip) this.selectObstacle(chip.dataset.clObstacle);
+    });
+
+    document.getElementById("master-msg-carryover")?.addEventListener("change", (e) => {
+      const cb = e.target.closest("[data-cl-carry]");
+      if (!cb) return;
+      const today = this.app.getDateString();
+      if (!this.data.carryoverChecked) this.data.carryoverChecked = {};
+      if (!this.data.carryoverChecked[today]) this.data.carryoverChecked[today] = {};
+      this.data.carryoverChecked[today][cb.dataset.clCarry] = !!cb.checked;
+      this._save();
+      this.renderMasterCarryover();
+    });
+
+    document.getElementById("closed-loop-modal")?.addEventListener("change", (e) => {
+      const input = e.target.closest("[data-cl-rule-then]");
+      if (!input) return;
+      const rule = this.data.rules.find((r) => r.id === input.dataset.clRuleThen);
+      if (!rule) return;
+      const next = String(input.value || "").trim().slice(0, 240);
+      if (next && next !== rule.thenText) {
+        rule.thenText = next;
+        this._save();
+      }
+    });
+
+    document.getElementById("closed-loop-modal")?.addEventListener("click", (e) => {
+      const delBtn = e.target.closest("[data-cl-del-resume]");
+      if (delBtn) this.deleteResumeNote(delBtn.dataset.clDelResume);
+    });
+  }
+}
+
 window.app = new DisciplineTracker();
 document.addEventListener("DOMContentLoaded", () =>
   window.app.initialize(),
@@ -15160,6 +15861,7 @@ document.addEventListener("visibilitychange", () => {
       window.app.trainerEngine.syncMissionFromRoadmap({ rebuild: true });
     if (window.app.flowEngine) window.app.flowEngine.refresh();
     if (window.app.studyPlanTracker) window.app.studyPlanTracker.renderUpNextStrip();
+    if (window.app.closedLoopEngine) window.app.closedLoopEngine.renderReservePill();
     window.app.renderDailyTargetBar?.();
     if (window.app.masterMessage) window.app.masterMessage.render();
   }

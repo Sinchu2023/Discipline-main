@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-21-7dfix" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-21-autostartfix" />
   </head>
   <body>
     <!-- Login Gate (shown by default until auth resolves) -->
@@ -141,6 +141,10 @@
           </div>
           <div class="daily-target-right">
             <span class="daily-target-plan-pill" id="daily-target-plan-pill" style="display: none;"></span>
+            <button class="cl-reserve-pill" id="closed-loop-pill" type="button" title="Emergency Reserves, IF-THEN rules & restart notes">
+              <i class="fas fa-shield-halved"></i>
+              <span id="closed-loop-pill-text">2/2</span>
+            </button>
             <span class="daily-target-pct" id="daily-target-pct">0%</span>
           </div>
         </div>
@@ -277,7 +281,31 @@
                 <i class="far fa-clock"></i>
                 <span>Started at <strong id="active-task-start"></strong></span>
               </div>
+              <div class="cl-resume-badge" id="cl-resume-badge" style="display: none;"></div>
             </div>
+          </div>
+
+          <!-- Closed-Loop: 15s Ready-to-Resume Exit Gate (Leroy 2009) -->
+          <div class="cl-inline-bar" id="cl-resume-gate" style="display: none;" role="region" aria-label="Save next restart point">
+            <div class="cl-inline-head">
+              <span class="cl-inline-label"><i class="fas fa-bookmark"></i> Close the loop — exact restart point?</span>
+              <button class="cl-inline-close" id="cl-resume-skip-btn" type="button" title="Skip">&times;</button>
+            </div>
+            <div class="cl-inline-topic" id="cl-resume-topic"></div>
+            <div class="cl-inline-row">
+              <input type="text" class="cl-input" id="cl-resume-input" maxlength="140" placeholder="e.g. Start at Q7, derive eq. 4" />
+              <button class="btn btn-primary cl-btn-sm" id="cl-resume-save-btn" type="button">Save</button>
+            </div>
+          </div>
+
+          <!-- Closed-Loop: JITAI IF-THEN Decision-Point Bar (Nahum-Shani 2018 + Gollwitzer 2006) -->
+          <div class="cl-inline-bar cl-jitai-bar" id="cl-jitai-bar" style="display: none;" role="region" aria-label="IF-THEN trigger reset">
+            <div class="cl-inline-head">
+              <span class="cl-inline-label"><i class="fas fa-bolt"></i> What just got in the way?</span>
+              <button class="cl-inline-close" id="cl-jitai-close-btn" type="button" title="Dismiss">&times;</button>
+            </div>
+            <div class="cl-chip-row" id="cl-jitai-chips"></div>
+            <div class="cl-jitai-action" id="cl-jitai-action" style="display: none;"></div>
           </div>
 
           <!-- Favorites Section -->
@@ -444,6 +472,7 @@
                 </button>
               </div>
             </div>
+            <div class="master-msg-carryover" id="master-msg-carryover" style="display: none;"></div>
             <div class="master-msg-bubbles" id="master-msg-bubbles"></div>
             <div class="master-msg-action-bar" id="master-msg-action-bar" style="display: none;"></div>
           </div>
@@ -581,6 +610,65 @@
         </div>
         <div class="modal-footer">
           <button class="btn btn-primary" id="close-study-plan-footer-btn" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Closed-Loop Companion Modal (Reserves + WOOP IF-THEN Rules + Resume Notes) -->
+    <div class="modal-overlay" id="closed-loop-modal">
+      <div class="modal cl-modal">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title"><i class="fas fa-shield-halved"></i> Closed-Loop Engine</h2>
+            <div class="cl-modal-subtitle">Private local + Firebase sync — built on behavioral science (no spam, zero public data).</div>
+          </div>
+          <button class="btn" id="close-closed-loop-modal" type="button" aria-label="Close modal">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <div class="modal-content cl-modal-content">
+          <section class="cl-section">
+            <div class="cl-section-head">
+              <div>
+                <h3 class="cl-section-title">Monthly Emergency Reserves</h3>
+                <p class="cl-section-desc">Strict streak protection against the all-or-nothing spiral (Sharif &amp; Shu, 2021). Max 2 per month.</p>
+              </div>
+              <div class="cl-reserve-count" id="cl-reserve-count">2 / 2</div>
+            </div>
+            <div class="cl-reserve-tokens" id="cl-reserve-tokens"></div>
+            <div class="cl-reserve-actions">
+              <button class="btn btn-primary cl-btn-sm" id="cl-use-reserve-btn" type="button">Use 1 Reserve for Today</button>
+              <button class="btn cl-btn-sm" id="cl-undo-reserve-btn" type="button" style="display: none;">Undo Today's Reserve</button>
+              <span class="cl-status-text" id="cl-reserve-status"></span>
+            </div>
+          </section>
+
+          <section class="cl-section">
+            <div class="cl-section-head">
+              <div>
+                <h3 class="cl-section-title">WOOP IF-THEN Rules</h3>
+                <p class="cl-section-desc">Pre-wired obstacle plans that fire only at real slip points (Gollwitzer &amp; Sheeran, 2006; Nahum-Shani, 2018).</p>
+              </div>
+              <button class="btn cl-btn-sm" id="cl-ai-refine-btn" type="button" title="Use local Ollama qwen2.5:3b to sharpen rules">
+                <i class="fas fa-wand-magic-sparkles"></i> Refine with Local AI
+              </button>
+            </div>
+            <div class="cl-rules-list" id="cl-rules-list"></div>
+            <div class="cl-status-text" id="cl-ai-status"></div>
+          </section>
+
+          <section class="cl-section">
+            <div class="cl-section-head">
+              <div>
+                <h3 class="cl-section-title">Saved Restart Notes</h3>
+                <p class="cl-section-desc">Closes open mental loops between blocks so you resume with zero friction (Leroy, 2009).</p>
+              </div>
+            </div>
+            <div class="cl-resume-list" id="cl-resume-list"></div>
+          </section>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-primary" id="close-closed-loop-footer-btn" type="button">Done</button>
         </div>
       </div>
     </div>
@@ -869,6 +957,20 @@
                   </div>
                   <div class="sleep-journal-date" id="sleep-journal-date">Today</div>
                 </div>
+                <div class="cl-shutdown-box">
+                  <div class="cl-shutdown-head">
+                    <span class="cl-shutdown-title"><i class="fas fa-moon"></i> Tomorrow Shutdown Plan</span>
+                    <span class="cl-shutdown-hint">Specific next steps clear open loops faster than recapping today (Scullin et al., 2018).</span>
+                  </div>
+                  <label class="sleep-journal-field">
+                    <span>Specific tasks for tomorrow (1 per line — when + first step)</span>
+                    <textarea id="sleep-journal-next-tasks" rows="3" placeholder="06:00 — Desk — Open notebook and solve Q1–Q5&#10;14:00 — Review notes — Fix 3 mistakes from yesterday"></textarea>
+                  </label>
+                  <label class="sleep-journal-field">
+                    <span>Positive future cue (1 line — how tomorrow feels when done)</span>
+                    <input type="text" class="cl-input" id="sleep-journal-eft" maxlength="160" placeholder="Closing my laptop calm at 9 PM with tomorrow's #1 block completely done" />
+                  </label>
+                </div>
                 <div class="sleep-journal-grid">
                   <label class="sleep-journal-field">
                     <span>How was your day?</span>
@@ -1030,6 +1132,6 @@
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="firebase-service.js?v=2026-03-15-phase4"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2026-12-21-7dfix"></script>
+    <script type="module" src="assets/js/app.js?v=2026-12-21-autostartfix"></script>
   </body>
 </html>
