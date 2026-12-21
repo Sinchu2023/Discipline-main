@@ -11289,10 +11289,7 @@ class GraphManager {
   }
 
   getProductivityRangeEndDate(range = "7d") {
-    if (range !== "7d") return this.app.getActiveDate();
-    return this.getSevenDayWindowEndDateFromWeeksBack(
-      this.getSelectedSevenDayWindowWeeksBack(),
-    );
+    return this.app.getActiveDate();
   }
 
   ensureProductivityScrollSpacer(container) {
@@ -11309,7 +11306,9 @@ class GraphManager {
     const spacer = container.querySelector(".graph-scroll-spacer");
     if (spacer) spacer.remove();
     delete container.dataset.scrollMode;
+    track.style.width = "100%";
     track.style.minWidth = "100%";
+    container.scrollLeft = 0;
   }
 
   syncSevenDayProductivityViewport(container, track) {
@@ -11386,6 +11385,7 @@ class GraphManager {
     container.addEventListener(
       "scroll",
       () => {
+        if (container.dataset.scrollMode !== "window") return;
         if (this.app.elements["prod-range"]?.value !== "7d") return;
         if (this.productivityScrollState.isSyncing) return;
         if (this.productivityScrollState.scrollRaf) {
@@ -11952,15 +11952,22 @@ class GraphManager {
     const track = document.getElementById("productivity-chart-track");
     if (!container || !track) return;
 
+    // Keep 7 Days on the exact same clean 100%-width viewport as other ranges
+    // (avoids the hidden scroll-spacer height shift, scrollbar flash, and random week jumps).
+    this.teardownProductivityScrollSpacer(container, track);
     if (range === "7d") {
-      this.setSelectedSevenDayWindowWeeksBack(
-        this.getSelectedSevenDayWindowWeeksBack(),
-      );
-      this.syncSevenDayProductivityViewport(container, track);
+      this.productivityScrollState.windowEndDateKey = null;
+      this.productivityScrollState.maxWeekOffset = 0;
+      container.dataset.scrollable = "false";
+      track.style.width = "100%";
+      track.style.minWidth = "100%";
+      requestAnimationFrame(() => {
+        this.charts.productivity?.resize();
+        container.scrollLeft = 0;
+      });
       return;
     }
 
-    this.teardownProductivityScrollSpacer(container, track);
     const isScrollableRange = this.isScrollableProductivityRange(range);
     const baseWidth = Math.max(container.clientWidth || 0, 320);
     const pointCount = this.getProductivityPointCount(range);
@@ -12058,9 +12065,7 @@ class GraphManager {
       ? "average"
       : "total";
     if (prodRange === "7d") {
-      this.setSelectedSevenDayWindowWeeksBack(
-        this.getSelectedSevenDayWindowWeeksBack(),
-      );
+      this.productivityScrollState.windowEndDateKey = null;
     }
     this.charts.productivity.data = this.getProductivityData(
       prodRange,
@@ -12084,6 +12089,7 @@ class GraphManager {
 
   setupChartControls() {
     this.app.elements["prod-range"].addEventListener("change", () => {
+      this.productivityScrollState.windowEndDateKey = null;
       this.updateCharts();
       this.updateYearInsightsVisibility();
     });
