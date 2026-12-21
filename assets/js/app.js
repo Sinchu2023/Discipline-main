@@ -2554,21 +2554,22 @@ class StopwatchManager {
       const targetMinutes = activeTask?.missionTargetMinutes ||
         trainerEngine?._activeMissionTargetMinutes || 0;
       const elapsedMinutes = Math.round(totalElapsed / 60000);
-      // Allow up to 15-minute flexibility below target for auto-completion
-      const FLEX_MINUTES = 15;
-      const meetsTarget = targetMinutes > 0 && elapsedMinutes >= (targetMinutes - FLEX_MINUTES);
+      // Require at least 80% of the scheduled block before auto-completing THIS slot only
+      // (prevents a short 15-min session from ticking off a longer block)
+      const requiredMinutes = targetMinutes > 0
+        ? Math.max(Math.min(targetMinutes, 5), Math.ceil(targetMinutes * 0.8))
+        : Infinity;
+      const meetsTarget = targetMinutes > 0 && elapsedMinutes >= requiredMinutes;
       if (missionCheckId && meetsTarget) {
-        // Full rebuild: this will recompute done=true and render checked checkbox
-        trainerEngine.syncMissionFromRoadmap({ rebuild: true });
-        // Also persist the manual check in case topic matching is loose
         const checks = trainerEngine.getTodayManualMissionChecks();
         if (!checks[missionCheckId]) {
           checks[missionCheckId] = true;
           localStorage.setItem(CONFIG.STORAGE_KEYS.TRAINER_STATE, JSON.stringify(trainerEngine.state));
-          trainerEngine.updateMissionChecklistScore();
           const today = this.app.getDateString(new Date());
           this.app.cloudManager?.syncMissionChecks?.(today, checks);
         }
+        // Full rebuild: recompute done=true and render checked checkbox for this slot
+        trainerEngine.syncMissionFromRoadmap({ rebuild: true });
       } else {
         trainerEngine.syncMissionFromRoadmap({ skipRender: true });
       }
@@ -3598,13 +3599,18 @@ class UIManager {
     const isRunning = this.app.stopwatch?.isRunning ?? false;
     const activeTaskStartTime = this.app.state?.activeTask?.startTime ?? null;
 
-    // --- Count already-logged time for THIS specific topic (subject-aware) ---
-    // Uses getTopicProgress() so only GK logs count for GK window, etc.
+    // --- Count already-logged time for THIS specific slot (strict slot-isolated) ---
     let minsAlreadyDone = 0;
     const activeTopic = active.task.topic || "";
     if (activeTopic && this.app.trainerEngine?.getTopicProgress) {
       const today = this.app.getDateString(now);
-      const progress = this.app.trainerEngine.getTopicProgress(activeTopic, today);
+      const activeIdx = this.app.trainerEngine
+        .getDailyMissionTasks?.()
+        ?.findIndex((t) => t.topic === active.task.topic && t.win?.[0] === active.task.win?.[0]);
+      const activeCheckId = activeIdx >= 0
+        ? this.app.trainerEngine.getMissionCheckId(activeTopic, activeIdx)
+        : null;
+      const progress = this.app.trainerEngine.getTopicProgress(activeTopic, today, activeCheckId);
       minsAlreadyDone = progress.minutes || 0;
     }
 
@@ -9172,30 +9178,60 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     return true;
   }
 
-  getTopicProgress(topic, dateStr = this.app.getDateString(new Date())) {
+  getTopicProgress(topic, dateStr = this.app.getDateString(new Date()), checkId = null) {
     const normalizedTopic = this.normalizeTopic(topic);
+    const STOP_WORDS = new Set([
+      "study", "work", "skill", "development", "core", "block", "slot", "session",
+      "task", "time", "morning", "evening", "afternoon", "night", "daily", "plan",
+      "focus", "deep", "light", "quick", "main", "part", "break", "rest", "walk",
+      "sleep", "prep", "exam", "subject", "topic", "class", "chapter", "module",
+      "notes", "note", "practice", "review", "revision", "recap", "training",
+      "physical", "productive", "miscellaneous", "waste", "distraction", "with",
+      "from", "into", "your", "this", "that", "area", "weak", "final", "build",
+      "start", "wind", "down", "lunch", "dinner", "meal", "reset", "mock", "test",
+    ]);
     const topicWords = normalizedTopic
       .split(" ")
-      .filter((w) => w.length > 3);
+      .filter((w) => w.length > 3 && !STOP_WORDS.has(w));
+    const hasUniqueWords = topicWords.length > 0;
     let minutes = 0;
     let sessions = 0;
 
     this.app.state.tasks.forEach((task) => {
-      if (
-        !task ||
-        task.date !== dateStr ||
-        !this.app.isProductiveCategory(task.category)
-      )
+      if (!task || task.date !== dateStr) return;
+
+      // Exact slot binding: if a logged session belongs to a specific mission slot,
+      // ONLY count it for that slot (never let a morning slot tick an evening slot).
+      if (checkId && task.missionCheckId) {
+        if (task.missionCheckId === checkId) {
+          minutes += Number(task.duration || 0);
+          sessions += 1;
+        }
         return;
+      }
+
+      if (!this.app.isProductiveCategory(task.category)) return;
+
       const taskTopic = this.normalizeTopic(
         task.missionTopic || task.topic || "",
       );
-      const haystack = this.normalizeTopic(
-        `${task.description || ""} ${task.subcategory || ""} ${task.category || ""}`,
-      );
-      const matchesTopic =
-        taskTopic === normalizedTopic ||
-        topicWords.some((w) => haystack.includes(w));
+      // Do NOT include task.category or task.subcategory — generic labels like
+      // "Study / Skill Development" or "Core Study" caused unrelated tasks to auto-tick.
+      const descText = this.normalizeTopic(task.description || "");
+
+      let matchesTopic = false;
+      if (normalizedTopic && taskTopic && taskTopic === normalizedTopic) {
+        matchesTopic = true;
+      } else if (normalizedTopic && descText && descText.includes(normalizedTopic) && normalizedTopic.length >= 6) {
+        matchesTopic = true;
+      } else if (hasUniqueWords && descText) {
+        // Require stronger evidence than a single generic word overlap
+        const hits = topicWords.filter((w) => descText.includes(w));
+        matchesTopic = topicWords.length === 1
+          ? hits.length === 1
+          : hits.length >= Math.min(2, topicWords.length);
+      }
+
       if (!matchesTopic) return;
       minutes += Number(task.duration || 0);
       sessions += 1;
@@ -9359,96 +9395,119 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     return selectedTopic;
   }
 
+  _deriveTargetMinutes(rawTarget, win) {
+    const parsed = Number(rawTarget);
+    if (Number.isFinite(parsed) && parsed > 0) return Math.round(parsed);
+    if (Array.isArray(win) && win.length === 2 && Number.isFinite(win[0]) && Number.isFinite(win[1])) {
+      const span = Math.round((win[1] - win[0]) * 60);
+      if (span > 0 && span <= 960) return span;
+    }
+    return 0;
+  }
+
+  _stripJsCommentsOutsideStrings(src = "") {
+    let out = "";
+    let quote = null;
+    for (let i = 0; i < src.length; i += 1) {
+      const ch = src[i];
+      const next = src[i + 1];
+      if (quote) {
+        out += ch;
+        if (ch === "\\" && i + 1 < src.length) {
+          out += next;
+          i += 1;
+        } else if (ch === quote) {
+          quote = null;
+        }
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        quote = ch;
+        out += ch;
+        continue;
+      }
+      if (ch === "/" && next === "/") {
+        while (i < src.length && src[i] !== "\n") i += 1;
+        out += "\n";
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        i += 2;
+        while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i += 1;
+        i += 1;
+        continue;
+      }
+      out += ch;
+    }
+    return out;
+  }
+
   parseTaskPlanCode(raw = "") {
-    const source = this.normalizeExternalText(raw);
+    const source = this._stripJsCommentsOutsideStrings(this.normalizeExternalText(raw));
     if (!source) return [];
+    const todayKey = this.app.getDateString(new Date());
+
+    const buildTaskItem = (task, idx) => {
+      const topic = String(task.topic || task.title || "Task").trim() || "Task";
+      const label = String(task.label || task.title || topic).trim() || topic;
+      let win = Array.isArray(task.win) && task.win.length === 2
+        ? [Number(task.win[0]), Number(task.win[1])]
+        : null;
+      if (!win && task.startTime && task.endTime && typeof task.startTime === "string" && typeof task.endTime === "string") {
+        const parseTime = (t) => {
+          const parts = t.split(":").map(Number);
+          return (parts[0] || 0) + ((parts[1] || 0) / 60);
+        };
+        win = [parseTime(task.startTime), parseTime(task.endTime)];
+      }
+      if (win && Number.isFinite(win[0]) && Number.isFinite(win[1]) && win[1] <= win[0]) {
+        win = [win[0], win[1] + 24];
+      }
+      const validWin = (win && Number.isFinite(win[0]) && Number.isFinite(win[1])) ? win : [0, 24];
+      const targetMinutes = this._deriveTargetMinutes(task.target_minutes ?? task.durationMins, validWin);
+      const checkId = this.getMissionCheckId(topic, idx);
+      const progress = this.getTopicProgress(topic, todayKey, checkId);
+      const secondary = !!task.secondary;
+      return {
+        type: "custom",
+        topic,
+        label,
+        category: task.category || "",
+        progress,
+        // Never auto-tick when target_minutes is missing/0, and never auto-tick
+        // secondary routine blocks (breaks/meals/sleep) from unrelated study logs.
+        done: !secondary && targetMinutes > 0 && progress.minutes >= targetMinutes,
+        win: validWin,
+        priority: String(task.priority || "MEDIUM").toUpperCase(),
+        discipline_type: String(task.discipline_type || "FLEXIBLE").toUpperCase(),
+        phase: task.phase || task.category || "Core Study",
+        secondary,
+        score_weight: Math.max(0, Number(task.score_weight) || 0),
+        target_minutes: targetMinutes,
+        estimated_minutes: Number(task.estimated_minutes) || targetMinutes,
+      };
+    };
 
     try {
-      const arr = JSON.parse(source);
+      const cleanedJson = source.replace(/,\s*([}\]])/g, "$1");
+      const arr = JSON.parse(cleanedJson);
       if (Array.isArray(arr) && arr.length > 0) {
-        return arr.map(task => {
-          const topic = task.topic || task.title || "Task";
-          const progress = this.getTopicProgress(topic);
-          const targetMinutes = Number(task.target_minutes ?? task.durationMins ?? 0) || 0;
-          let win = Array.isArray(task.win) && task.win.length === 2
-            ? [Number(task.win[0]), Number(task.win[1])]
-            : null;
-          if (!win && task.startTime && task.endTime && typeof task.startTime === 'string' && typeof task.endTime === 'string') {
-            const parseTime = (t) => {
-              const parts = t.split(':').map(Number);
-              return (parts[0] || 0) + ((parts[1] || 0) / 60);
-            };
-            win = [parseTime(task.startTime), parseTime(task.endTime)];
-          }
-          if (win && Number.isFinite(win[0]) && Number.isFinite(win[1]) && win[1] <= win[0]) {
-            win = [win[0], win[1] + 24];
-          }
-          return {
-            type: "custom",
-            topic,
-            label: task.label || task.title || topic,
-            category: task.category || "",
-            progress,
-            done: progress.minutes >= targetMinutes,
-            win: win || [0, 24],
-            priority: String(task.priority || "MEDIUM").toUpperCase(),
-            discipline_type: String(task.discipline_type || "FLEXIBLE").toUpperCase(),
-            phase: task.phase || task.category || "Core Study",
-            secondary: !!task.secondary,
-            score_weight: Number(task.score_weight) || 0,
-            target_minutes: targetMinutes,
-            estimated_minutes: Number(task.estimated_minutes) || targetMinutes,
-          };
-        });
+        return arr.map((task, idx) => buildTaskItem(task || {}, idx));
       }
-    } catch(e) {}
+    } catch (e) {}
 
     const matches = [...source.matchAll(/makeTask\s*\(([\s\S]*?)\)/g)];
     if (!matches.length) return [];
 
-    if (matches[0] && matches[0][1].trim().startsWith('{')) {
-      const parsedTasks = matches.map(match => {
-        let objStr = match[1].trim();
+    if (matches[0] && matches[0][1].trim().startsWith("{")) {
+      let idx = 0;
+      const parsedTasks = matches.map((match) => {
+        const objStr = match[1].trim().replace(/,\s*([}\]])/g, "$1");
         try {
           const obj = new Function("return " + objStr)();
-          if (!obj) return null;
-          
-          const topic = obj.topic || obj.title || "Task";
-          const label = obj.label || obj.title || topic;
-          const progress = this.getTopicProgress(topic);
-          const targetMinutes = Number(obj.target_minutes ?? obj.durationMins ?? 0) || 0;
-          
-          let win = Array.isArray(obj.win) && obj.win.length === 2
-            ? [Number(obj.win[0]), Number(obj.win[1])]
-            : null;
-          if (!win && obj.startTime && obj.endTime && typeof obj.startTime === 'string' && typeof obj.endTime === 'string') {
-            const parseTime = (t) => {
-               const parts = t.split(':').map(Number);
-               return (parts[0] || 0) + ((parts[1] || 0) / 60);
-            };
-            win = [parseTime(obj.startTime), parseTime(obj.endTime)];
-          }
-          if (win && Number.isFinite(win[0]) && Number.isFinite(win[1]) && win[1] <= win[0]) {
-            win = [win[0], win[1] + 24];
-          }
-          
-          return {
-             type: "custom",
-             topic,
-             label,
-             category: obj.category || "",
-             progress,
-             done: progress.minutes >= targetMinutes,
-             win: win || [0, 24],
-             priority: String(obj.priority || "MEDIUM").toUpperCase(),
-             discipline_type: String(obj.discipline_type || "FLEXIBLE").toUpperCase(),
-             phase: obj.phase || obj.category || "Core Study",
-             secondary: !!obj.secondary,
-             score_weight: Number(obj.score_weight) || 0,
-             target_minutes: targetMinutes,
-             estimated_minutes: Number(obj.estimated_minutes) || targetMinutes,
-          };
-        } catch(e) {
+          if (!obj || typeof obj !== "object") return null;
+          return buildTaskItem(obj, idx++);
+        } catch (e) {
           return null;
         }
       }).filter(Boolean);
@@ -9456,6 +9515,7 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     }
 
     let placeholderIndex = 0;
+    let positionalIdx = 0;
     const parsedTasks = matches.map((match) => {
       const args = this.splitTaskFunctionArgs(match[1] || "");
       if (args.length < 9) return null;
@@ -9468,12 +9528,12 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       const win = this.parseTaskWinToken(args[2]);
       const priority = this.parseTaskValueToken(args[3]);
       const disciplineType = this.parseTaskValueToken(args[4]);
-      const targetMinutes = Number(this.parseTaskValueToken(args[5]) || 0);
+      const rawTargetMinutes = Number(this.parseTaskValueToken(args[5]) || 0);
       const phase = this.parseTaskValueToken(args[6]);
       const secondary = !!this.parseTaskValueToken(args[7]);
       const scoreWeight = Number(this.parseTaskValueToken(args[8]) || 0);
 
-      if (!win || !Number.isFinite(targetMinutes)) return null;
+      if (!win || !Number.isFinite(rawTargetMinutes)) return null;
       if (typeof topicValue !== "string" || !topicValue.trim()) return null;
 
       const topic = String(topicValue || "").trim() || "Task";
@@ -9481,20 +9541,22 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       if (label && topic && label !== topic) {
         label = `${label}: ${topic}`;
       }
-
-      const progress = this.getTopicProgress(topic);
+      const fixedWin = win[1] <= win[0] ? [win[0], win[1] + 24] : win;
+      const targetMinutes = this._deriveTargetMinutes(rawTargetMinutes, fixedWin);
+      const checkId = this.getMissionCheckId(topic, positionalIdx++);
+      const progress = this.getTopicProgress(topic, todayKey, checkId);
       return {
         type: "custom",
         topic,
         label,
         progress,
-        done: progress.minutes >= targetMinutes,
-        win,
+        done: !secondary && targetMinutes > 0 && progress.minutes >= targetMinutes,
+        win: fixedWin,
         priority: String(priority || "MEDIUM"),
         discipline_type: String(disciplineType || "FLEXIBLE"),
         phase: String(phase || "Core Study"),
         secondary,
-        score_weight: scoreWeight,
+        score_weight: Math.max(0, scoreWeight),
         target_minutes: targetMinutes,
         estimated_minutes:
           String(disciplineType || "").toUpperCase() === "FLEXIBLE"
@@ -9641,9 +9703,12 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     const focusTopic3 = getTopic(2, "Review topic");
     const focusTopic4 = getTopic(3, "Weak area");
 
+    let defaultIdx = 0;
+    const todayKey = this.app.getDateString(new Date());
     const makeTask = (labelPrefix, topic, win, priority, dType, target, phase, secondary = false, scoreWeight = 0) => {
-      const progress = this.getTopicProgress(topic);
-      const done = progress.minutes >= target;
+      const checkId = this.getMissionCheckId(topic, defaultIdx++);
+      const progress = this.getTopicProgress(topic, todayKey, checkId);
+      const done = !secondary && target > 0 && progress.minutes >= target;
       let label = labelPrefix || topic;
       if (labelPrefix && topic && labelPrefix !== topic) {
         label = `${labelPrefix}: ${topic}`;
@@ -9755,14 +9820,28 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
   // Never recomputed on checkbox click â€” only rebuilt on topology change.
   _buildMissionCache(tasks, checks, nowH) {
     const cache = new Map();
+    // Count how many slots share each legacy topic key so checking one slot
+    // never accidentally ticks another slot with the same topic name.
+    const legacyCounts = new Map();
+    tasks.forEach((item) => {
+      const legacyId = this.getMissionCheckId(item.topic);
+      legacyCounts.set(legacyId, (legacyCounts.get(legacyId) || 0) + 1);
+    });
     tasks.forEach((item, idx) => {
       const checkId = this.getMissionCheckId(item.topic, idx);
       const legacyId = this.getMissionCheckId(item.topic);
+      const allowLegacyFallback = (legacyCounts.get(legacyId) || 0) === 1;
       const autoDone = !!item.done;
-      const manualDone = !!checks[checkId] || !!checks[legacyId];
+      const hasExplicitSlotValue = Object.prototype.hasOwnProperty.call(checks, checkId);
+      const manualDone = hasExplicitSlotValue
+        ? !!checks[checkId]
+        : (allowLegacyFallback && !!checks[legacyId]);
       const done = autoDone || manualDone;
       // Read persisted on-time gold flag (set when task was checked within ±20 min of its window)
-      const gold = done && !!(checks[checkId + "__gold"] || checks[legacyId + "__gold"]);
+      const gold = done && !!(
+        checks[checkId + "__gold"] ||
+        (allowLegacyFallback && !hasExplicitSlotValue && checks[legacyId + "__gold"])
+      );
       const win = this.getMissionTimeWindow(item);
       const [startH, endH] = win;
       const expired = !done && nowH > endH;
@@ -10184,6 +10263,37 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     if (storageKey) this.app.saveToStorage(storageKey, el.value);
   }
 
+  async copyTextSafe(text = "") {
+    const value = String(text ?? "");
+    if (!value) return false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function" && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch (e) {
+      // Fall through to legacy textarea copy fallback
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = value;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.left = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, value.length);
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
   copyGeneratorOutput(outputKey, statusKey, emptyMessage, successMessage) {
     const el = this.app.elements[outputKey];
     const value = el?.value?.trim();
@@ -10191,18 +10301,17 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       this.setGeneratorStatus(statusKey, emptyMessage, "error");
       return;
     }
-    navigator.clipboard
-      .writeText(value)
-      .then(() => {
+    this.copyTextSafe(value).then((ok) => {
+      if (ok) {
         this.setGeneratorStatus(statusKey, successMessage, "success");
-      })
-      .catch(() => {
+      } else {
         this.setGeneratorStatus(
           statusKey,
-          "Copy failed. Select the text and copy it manually.",
+          "Copy failed. Select the text and press Ctrl+C.",
           "error",
         );
-      });
+      }
+    });
   }
 
   hydrateGeneratorDrafts() {
@@ -10220,9 +10329,11 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
 
   normalizeExternalText(raw = "") {
     return String(raw)
-      .replace(/```json/gi, "")
-      .replace(/```javascript/gi, "")
-      .replace(/```js/gi, "")
+      .replace(/^\uFEFF/, "")
+      .replace(/[\u200B-\u200D\u2060]/g, "")
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/```(?:json|javascript|js|ts)?/gi, "")
       .replace(/```/g, "")
       .trim();
   }
@@ -10417,7 +10528,10 @@ Rules:
 13. Do not invent custom variable names outside the roadmapTopic placeholders.
 14. If you use a placeholder token, leave it unquoted in the second makeTask argument and the app will resolve it from the current user's roadmap.
 15. Use roadmap placeholders only for roadmap-driven study blocks. Keep unrelated blocks like IB, breaks, lunch, dinner, training, and generic revision as normal quoted strings unless they truly come from the roadmap.
-16. If extra user context exists, use it only as secondary guidance after the roadmap.
+17. Every block MUST have a DISTINCT, specific topic name (never reuse generic names like 'Revision' or 'Study' on both morning and evening blocks — use e.g. 'Morning Formula Recall' and 'Evening Error Log') so slots never collide.
+18. target_minutes MUST be a positive integer > 0 equal to (win[1] - win[0]) * 60.
+19. Use plain ASCII quotes only (no curly quotes, no trailing commas, no inline comments).
+20. If extra user context exists, use it only as secondary guidance after the roadmap.
 
 Use this exact style reference:
 return [
@@ -13148,16 +13262,16 @@ class EventManager {
       const TIMETABLE_PROMPT = [
         "You are generating a paste-ready daily timetable for Discipline Tracker Pro.",
         "",
-        "Strictly follow the exact runtime schema parsed by the application. Never invent unsupported fields, wrapper functions, or variable placeholders.",
+        "Strictly follow the exact runtime schema parsed by the application. Never invent unsupported fields, wrapper functions, placeholders, comments, or explanations.",
         "",
-        "OUTPUT FORMAT:",
-        "Output ONLY valid makeTask({...}) calls (one per line, no explanations, no markdown notes).",
+        "OUTPUT FORMAT (STRICT):",
+        "Output ONLY valid makeTask({...}) calls, one per line, inside a plain text response with NO markdown fences, NO headings, NO comments, and NO trailing commas.",
         "Example:",
-        "makeTask({ topic: 'Quantitative Aptitude', label: 'DEEP STUDY 1: Quantitative Aptitude', category: 'Study / Skill Development', phase: 'Morning', startTime: '05:45', endTime: '07:45', win: [5.75, 7.75], target_minutes: 120, priority: 'HIGH', discipline_type: 'STRICT', secondary: false, score_weight: 16 })",
+        "makeTask({ topic: 'Signal Analysis Theory', label: 'DEEP STUDY 1: Signal Analysis Theory', category: 'Study / Skill Development', phase: 'Morning', startTime: '05:45', endTime: '07:45', win: [5.75, 7.75], target_minutes: 120, priority: 'HIGH', discipline_type: 'STRICT', secondary: false, score_weight: 16 })",
         "",
         "REQUIRED FIELD RULES:",
-        "1. topic: Short, clean subject/task name (no numbering). Keep unique per block.",
-        "2. label: Concise card title shown in Daily Mission (e.g., 'SLOT 1: Quantitative Aptitude').",
+        "1. topic: Short, SPECIFIC, UNIQUE name for THIS block (no numbering). NEVER repeat the same topic in two blocks and NEVER use vague one-word names like 'Study', 'Revision', 'Practice', or 'Review' — always add context (e.g., 'Morning Concept Recall' vs 'Evening Error Log').",
+        "2. label: Concise card title shown in Daily Mission (e.g., 'SLOT 1: Signal Analysis Theory').",
         "3. category: MUST be exactly one of:",
         "   - 'Study / Skill Development'",
         "   - 'Productive Work'",
@@ -13166,35 +13280,46 @@ class EventManager {
         "   - 'Miscellaneous'",
         "   - 'Time Waste / Distraction'",
         "4. phase: MUST be exactly one of: 'Morning', 'Core Study', 'Breaks', 'Evening'.",
-        "5. startTime & endTime: 24-hour 'HH:MM' strings.",
-        "6. win: [startHour, endHour] in 24-hour decimal matching startTime/endTime (e.g., 5:45 AM = 5.75, 1:30 PM = 13.5). For overnight blocks crossing midnight, add 24 to endHour (e.g., 22:30 to 05:30 => win: [22.5, 29.5]).",
-        "7. target_minutes: Exact integer duration in minutes matching win (e.g., (endHour - startHour) * 60).",
-        "8. priority: 'HIGH' | 'MEDIUM' | 'LOW'.",
-        "9. discipline_type: 'STRICT' (fixed deep work / sleep) | 'FLEXIBLE' (breaks / light blocks).",
-        "10. secondary: true for breaks, meals, walks, wind-down, and sleep (excluded from mandatory gold-day streak check); false for core study, practice, mock tests, and revision blocks.",
-        "11. score_weight: Non-negative integers that sum to EXACTLY 100 across the entire day so Mission Score calculates out of 100.",
+        "5. startTime & endTime: 24-hour 'HH:MM' strings (e.g., '05:45', '22:30').",
+        "6. win: [startHour, endHour] in 24-hour decimal matching startTime/endTime (e.g., 05:45 => 5.75, 13:30 => 13.5). For overnight blocks crossing midnight, add 24 to endHour (e.g., 22:30 to 05:30 => win: [22.5, 29.5]).",
+        "7. target_minutes: REQUIRED positive integer > 0 equal to Math.round((endHour - startHour) * 60). Never output 0 or omit it.",
+        "8. priority: MUST be exactly 'HIGH', 'MEDIUM', or 'LOW'.",
+        "9. discipline_type: MUST be exactly 'STRICT' (fixed deep work / sleep) or 'FLEXIBLE' (breaks / light blocks).",
+        "10. secondary: true for breaks, meals, walks, wind-down, and sleep (never auto-ticked from study logs); false for core study, practice, mock tests, and revision blocks.",
+        "11. score_weight: Non-negative integers that sum to EXACTLY 100 across the entire day.",
         "",
         "SCHEDULING RULES:",
-        "12. Chronological order from wake-up to sleep with ZERO overlapping time slots and ZERO gaps left unexplained.",
-        "13. Keep wake-up, meals, movement/breaks, revision (active recall + error notebook), and sleep intact unless explicitly told otherwise.",
+        "12. Chronological order from wake-up to sleep with ZERO overlapping time slots and NO unexplained gaps.",
+        "13. Keep wake-up, meals, movement/breaks, active recall/revision, and sleep intact unless explicitly instructed otherwise.",
         "14. Front-load difficult subjects in peak morning hours; alternate heavy and light blocks to prevent fatigue.",
-        "15. Include realistic study durations (45–120 min blocks with short recovery breaks).",
+        "15. Use realistic study durations (45–120 min blocks with short recovery breaks).",
         "16. Never duplicate tasks or drop mandatory routines.",
-        "17. If a subject list or exam focus is provided, distribute subjects proportionally across available primary slots.",
+        "17. If a subject list or exam focus is provided, distribute subjects proportionally across primary slots.",
         "18. WEEKDAY vs SUNDAY: The app stores Weekday (Mon–Sat) and Sunday timetables separately.",
-        "    - If I ask for a single day type, output ONLY that timetable.",
-        "    - If I ask for both, output two separate clean code blocks labeled 'WEEKDAY' and 'SUNDAY' (each summing to score_weight 100). On Sunday, prioritize mock tests, error analysis, backlog repair, and full-week revision with lighter new theory.",
-        "19. Return valid JavaScript syntax only (single-quoted strings, escaped apostrophes, valid numbers and booleans). No trailing commentary.",
+        "    - If I ask for one day type, output ONLY that timetable.",
+        "    - If I ask for both, output two separate sections labeled 'WEEKDAY' and 'SUNDAY' (each summing to score_weight 100). On Sunday, prioritize mock tests, error analysis, backlog repair, and full-week revision with lighter new theory.",
+        "",
+        "SELF-CHECK BEFORE RESPONDING:",
+        "- Plain ASCII single quotes only (no curly quotes).",
+        "- Zero duplicate topic names.",
+        "- Every target_minutes is > 0 and equals (win[1] - win[0]) * 60.",
+        "- Sum of score_weight equals 100.",
+        "- Zero extra text before or after the makeTask({...}) lines.",
       ].join("\n");
       const statusEl = this.app.elements["pipeline-copy-status"];
-      navigator.clipboard.writeText(TIMETABLE_PROMPT).then(() => {
-        if (statusEl) { statusEl.textContent = "✅ Timetable prompt copied."; statusEl.classList.add("visible"); }
-        setTimeout(() => {
-          if (statusEl) { statusEl.textContent = ""; statusEl.classList.remove("visible"); }
-          this.app.cloudManager?.closePipelineMenu?.();
-        }, 1800);
-      }).catch(() => {
-        if (statusEl) { statusEl.textContent = "⚠ Copy failed - try again."; statusEl.classList.add("visible"); }
+      const copyPromise = this.app.trainerEngine?.copyTextSafe
+        ? this.app.trainerEngine.copyTextSafe(TIMETABLE_PROMPT)
+        : navigator.clipboard.writeText(TIMETABLE_PROMPT).then(() => true).catch(() => false);
+      copyPromise.then((ok) => {
+        if (ok) {
+          if (statusEl) { statusEl.textContent = "✅ Timetable prompt copied."; statusEl.classList.add("visible"); }
+          setTimeout(() => {
+            if (statusEl) { statusEl.textContent = ""; statusEl.classList.remove("visible"); }
+            this.app.cloudManager?.closePipelineMenu?.();
+          }, 1800);
+        } else {
+          if (statusEl) { statusEl.textContent = "⚠ Copy failed — allow clipboard access and try again."; statusEl.classList.add("visible"); }
+        }
       });
     });
     if (this.app.elements["heatmap-prev-year"]) {
@@ -13422,6 +13547,11 @@ class EventManager {
       const modal = this.app.elements["edit-tasks-modal"];
       const textarea = this.app.elements["task-response-draft-input"];
       if (!modal) return;
+      const statusEl = document.getElementById("edit-tasks-status");
+      if (statusEl) {
+        statusEl.textContent = "";
+        statusEl.style.color = "";
+      }
       this.app.cloudManager?.closePipelineMenu?.();
       const weekdaySaved = this.app.trainerEngine?.getTimetableDraft?.("weekday")
         ?? (this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT) || "");
@@ -13460,7 +13590,23 @@ class EventManager {
     });
     this.app.elements["save-tasks-btn"]?.addEventListener("click", () => {
       const textarea = this.app.elements["task-response-draft-input"];
+      const statusEl = document.getElementById("edit-tasks-status");
       editTasksBuffers[editTasksMode] = textarea?.value?.trim() || "";
+      // Validate non-empty pasted timetable before saving so invalid code never silently fails
+      const invalidModes = [];
+      ["weekday", "sunday"].forEach((mode) => {
+        const val = String(editTasksBuffers[mode] || "").trim();
+        if (!val) return;
+        const parsed = this.app.trainerEngine?.parseTaskPlanCode?.(val) || [];
+        if (!parsed.length) invalidModes.push(mode === "sunday" ? "Sunday" : "Weekday");
+      });
+      if (invalidModes.length) {
+        if (statusEl) {
+          statusEl.style.color = "var(--danger, #f87171)";
+          statusEl.textContent = `Could not parse valid tasks for: ${invalidModes.join(", ")}. Check makeTask({...}) or JSON syntax.`;
+        }
+        return;
+      }
       ["weekday", "sunday"].forEach((mode) => {
         const nextVal = String(editTasksBuffers[mode] || "").trim();
         const prevVal = String(editTasksBaseline[mode] || "").trim();
@@ -13468,6 +13614,10 @@ class EventManager {
           this.app.trainerEngine?.saveTimetableDraft?.(nextVal, mode);
         }
       });
+      if (statusEl) {
+        statusEl.style.color = "";
+        statusEl.textContent = "";
+      }
       this.app.trainerEngine?.setActiveTimetableMode?.(editTasksMode, {
         persistOverride: true,
         refreshUi: true,
