@@ -4973,6 +4973,57 @@ header {
   border-color: rgba(255, 255, 255, 0.16);
   background: #16161d;
 }
+.sp-upnext-standalone {
+  margin: 0 auto 1rem auto;
+  max-width: 100%;
+  padding: 0.55rem 0.85rem;
+}
+.mission-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+.mission-start-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  font-size: 0.65rem;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-smooth), border-color var(--motion-fast) var(--ease-smooth);
+}
+.mission-start-btn:hover {
+  background: rgba(76, 175, 130, 0.2);
+  border-color: rgba(76, 175, 130, 0.55);
+  color: #86efac;
+}
+.task-source-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.4rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+}
+.task-source-badge.is-plan {
+  color: #ffc107;
+  background: rgba(255, 193, 7, 0.14);
+  border: 1px solid rgba(255, 193, 7, 0.32);
+}
+.task-source-badge.is-mission {
+  color: #86efac;
+  background: rgba(76, 175, 130, 0.14);
+  border: 1px solid rgba(76, 175, 130, 0.32);
+}
 .sp-upnext-strip-info {
   display: flex;
   align-items: center;

@@ -2057,9 +2057,12 @@ class DisciplineTracker {
   }
   getCommandSnapshot() {
     const todayStr = this.getDateString();
-    const productiveMins = Number(this.getProductiveMinutesForDate?.(todayStr) || 0);
-    const mode = this.trainerEngine?.getActiveTimetableMode?.() || "weekday";
     const spMetrics = this.studyPlanTracker?.computeMetrics?.() || null;
+    const planKeywords = spMetrics ? (this.studyPlanTracker?.getTrackKeywords?.() || []) : [];
+    const productiveMins = spMetrics
+      ? Number(this.studyPlanTracker?.getTrackedMinutesForDate?.(todayStr) ?? this.getProductiveMinutesForDate?.(todayStr) ?? 0)
+      : Number(this.getProductiveMinutesForDate?.(todayStr) || 0);
+    const mode = this.trainerEngine?.getActiveTimetableMode?.() || "weekday";
     const defaultTargetHrs = mode === "sunday" ? 8 : 2;
     const rawTargetHrs = spMetrics?.settings
       ? (mode === "sunday" ? spMetrics.settings.sundayHrs : spMetrics.settings.weekdayHrs)
@@ -2071,6 +2074,7 @@ class DisciplineTracker {
       todayStr,
       productiveMins,
       mode,
+      planKeywords,
       targetMins,
       targetPct,
       missionScoreText,
@@ -2096,7 +2100,8 @@ class DisciplineTracker {
     if (!modeEl || !ratioEl || !pctEl || !fillEl) return;
     const snap = this.getCommandSnapshot();
     const isSun = snap.mode === "sunday";
-    modeEl.textContent = isSun ? "SUNDAY TARGET" : "WEEKDAY TARGET";
+    const kwSuffix = snap.planKeywords?.length ? ` · ${snap.planKeywords.join(", ")}` : "";
+    modeEl.textContent = (isSun ? "SUNDAY TARGET" : "WEEKDAY TARGET") + kwSuffix;
     modeEl.classList.toggle("is-sunday", isSun);
     ratioEl.textContent = `${this.formatDuration(snap.productiveMins)} / ${this.formatDuration(snap.targetMins)}`;
     pctEl.textContent = `${snap.targetPct}%`;
@@ -2919,7 +2924,7 @@ class TaskManager {
     this.app.syncManager.flushQueue();
     this.refreshViews(true);
     this.app.emitChange?.("task-add", {
-      recalcStudyPlan: !!normalized.studyPlanItemId,
+      recalcStudyPlan: !!normalized.studyPlanItemId || !!this.app.studyPlanTracker?.matchesStudyPlanTask?.(normalized),
       skipMission: true,
       skipShadow: true,
     });
@@ -2941,7 +2946,7 @@ class TaskManager {
     });
     this.refreshViews();
     this.app.emitChange?.("task-delete", {
-      recalcStudyPlan: !!removed?.studyPlanItemId,
+      recalcStudyPlan: !!removed?.studyPlanItemId || !!this.app.studyPlanTracker?.matchesStudyPlanTask?.(removed),
       skipMission: true,
       skipShadow: true,
       refreshMessage: true,
@@ -3002,8 +3007,14 @@ class TaskManager {
       const editClass = isSleep ? "edit-sleep-btn" : "edit-task-btn";
       // Use category-based CSS class for proper styling
       const categoryClass = this.getTaskCategoryClass(task.category);
+      const isPlanTask = !!task.studyPlanItemId || (this.app.studyPlanTracker?.getTrackKeywords?.()?.length > 0 && this.app.studyPlanTracker?.matchesStudyPlanTask?.(task));
+      const sourceBadge = isPlanTask
+        ? `<span class="task-source-badge is-plan">PLAN</span>`
+        : task.missionCheckId
+          ? `<span class="task-source-badge is-mission">MISSION</span>`
+          : "";
       el.className = `task-card ${categoryClass}`;
-      el.innerHTML = `<div class="task-header"><div class="task-name">${isSleep ? "[SLEEP]" : "[TASK]"} ${this.app.escapeHtml(task.category)} - ${this.app.escapeHtml(task.subcategory)}</div><div class="task-duration">${this.app.formatDuration(task.duration)}</div></div><div class="task-time">${this.app.formatTime(task.startTime)} - ${this.app.formatTime(task.endTime)}</div><div class="task-time">${this.app.escapeHtml(task.description || "")}</div><div class="task-actions">${!isSleep ? `<button class="btn btn-success restart-task-btn" data-id="${this.app.escapeHtml(task.id)}" title="Start timer for this task"><i class="fas fa-play"></i> Start</button>` : ""}<button class="btn ${editClass}" data-id="${this.app.escapeHtml(task.id)}"><i class="fas fa-pen"></i> ${editLabel}</button><button class="btn delete-task-btn" data-id="${this.app.escapeHtml(task.id)}"><i class="fas fa-trash"></i> Delete</button></div>`;
+      el.innerHTML = `<div class="task-header"><div class="task-name">${isSleep ? "[SLEEP]" : "[TASK]"} ${this.app.escapeHtml(task.category)} - ${this.app.escapeHtml(task.subcategory)} ${sourceBadge}</div><div class="task-duration">${this.app.formatDuration(task.duration)}</div></div><div class="task-time">${this.app.formatTime(task.startTime)} - ${this.app.formatTime(task.endTime)}</div><div class="task-time">${this.app.escapeHtml(task.description || "")}</div><div class="task-actions">${!isSleep ? `<button class="btn btn-success restart-task-btn" data-id="${this.app.escapeHtml(task.id)}" title="Start timer for this task"><i class="fas fa-play"></i> Start</button>` : ""}<button class="btn ${editClass}" data-id="${this.app.escapeHtml(task.id)}"><i class="fas fa-pen"></i> ${editLabel}</button><button class="btn delete-task-btn" data-id="${this.app.escapeHtml(task.id)}"><i class="fas fa-trash"></i> Delete</button></div>`;
       c.appendChild(el);
     });
     document
@@ -3079,6 +3090,11 @@ class TaskManager {
     });
     this.app.syncManager.flushQueue();
     this.refreshViews();
+    this.app.emitChange?.("task-edit", {
+      recalcStudyPlan: true,
+      skipMission: true,
+      skipShadow: true,
+    });
   }
 
   editTask(taskId) {
@@ -10184,14 +10200,21 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       }
     }, { passive: true });
 
-    // ── Click-to-start: ONLY intentional clicks directly on .mission-title ──
+    // ── Click-to-start: .mission-start-btn OR intentional click on .mission-title ──
     document.addEventListener("click", (e) => {
-      // Ignore checkboxes, inputs, buttons, time badges, and text selection drags
-      if (e.target.closest(".mission-check, input, button, label, .mission-time-badge")) return;
-      if (typeof window.getSelection === "function" && String(window.getSelection()?.toString() || "").trim()) return;
-      const titleEl = e.target.closest(".mission-title");
-      if (!titleEl) return;
-      const row = titleEl.closest(".shadow-goal-item");
+      const startBtn = e.target.closest(".mission-start-btn");
+      let row = null;
+      if (startBtn) {
+        e.stopPropagation();
+        row = startBtn.closest(".shadow-goal-item");
+      } else {
+        // Ignore checkboxes, inputs, buttons, time badges, and text selection drags
+        if (e.target.closest(".mission-check, input, button, label, .mission-time-badge")) return;
+        if (typeof window.getSelection === "function" && String(window.getSelection()?.toString() || "").trim()) return;
+        const titleEl = e.target.closest(".mission-title");
+        if (!titleEl) return;
+        row = titleEl.closest(".shadow-goal-item");
+      }
       if (!row) return;
       const checkId = row.dataset.checkId;
       if (!checkId) return;
@@ -10297,9 +10320,12 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       const badge = `<span class="mission-time-badge"${timeId}>${this.formatTimeWindow(state.win)}</span>`;
       const labelledBy = idx < 7 ? `${taskIds[idx]} ${timeIds[idx]}` : "";
       const ariaLabel = labelledBy ? ` aria-labelledby="${labelledBy}"` : ` aria-label="${this.escapeHtml(item.label || item.topic)} ${this.formatTimeWindow(state.win)}"`;
+      const startBtnHtml = state.done
+        ? ""
+        : `<button class="mission-start-btn" type="button" title="Start Daily Mission timer" aria-label="Start ${this.escapeHtml(item.label || item.topic)}"><i class="fas fa-play"></i></button>`;
       return `<div class="${cls}" data-win-start="${state.startH}" data-win-end="${state.endH}" data-check-id="${this.escapeHtml(checkId)}"${goldData}${ariaLabel}>` +
         `<div class="mission-copy">${badge}<span class="mission-title"${labelId}>${idx + 1}. ${this.escapeHtml(item.label || item.topic)}</span></div>` +
-        `<input class="mission-check" type="checkbox" data-mission-check-id="${this.escapeHtml(checkId)}" ${state.done ? "checked" : ""} />` +
+        `<div class="mission-row-actions">${startBtnHtml}<input class="mission-check" type="checkbox" data-mission-check-id="${this.escapeHtml(checkId)}" ${state.done ? "checked" : ""} /></div>` +
         `</div>`;
     };
 
@@ -13501,12 +13527,14 @@ class EventManager {
         "18. WEEKDAY vs SUNDAY: The app stores Weekday (Mon–Sat) and Sunday timetables separately.",
         "    - If I ask for one day type, output ONLY that timetable.",
         "    - If I ask for both, output two separate sections labeled 'WEEKDAY' and 'SUNDAY' (each summing to score_weight 100). On Sunday, prioritize mock tests, error analysis, backlog repair, and full-week revision with lighter new theory.",
+        "19. STUDY PLAN KEYWORD TAG: If the user gives a Study Plan Track keyword (e.g. 'excel'), include that exact word in topic/label ONLY for blocks that belong to the Excel Study Plan (e.g., 'Analog Study (Excel)'). Never put that keyword on unrelated blocks (like 'Layout Class' or 'Layout Assignments') so the target bar only counts Study Plan sessions.",
         "",
         "SELF-CHECK BEFORE RESPONDING:",
         "- Plain ASCII single quotes only (no curly quotes).",
         "- Zero duplicate topic names.",
         "- Every target_minutes is > 0 and equals (win[1] - win[0]) * 60.",
         "- Sum of score_weight equals 100.",
+        "- Track keyword (if specified) appears ONLY on Excel Study Plan blocks.",
         "- Zero extra text before or after the makeTask({...}) lines.",
       ].join("\n");
       const statusEl = this.app.elements["pipeline-copy-status"];
@@ -14487,8 +14515,8 @@ class MasterMessageManager {
       if (next) {
         const esc = (s) => this.app.studyPlanTracker?._esc?.(s) ?? String(s ?? "");
         actionBar.innerHTML =
-          `<span class="master-msg-action-text">Next: <strong>${esc(next.topic)}</strong></span>` +
-          `<button class="btn btn-primary sp-mini-btn" type="button" id="master-msg-start-next-btn"><i class="fas fa-play"></i> Start</button>`;
+          `<span class="master-msg-action-text">Plan next: <strong>${esc(next.topic)}</strong></span>` +
+          `<button class="btn btn-primary sp-mini-btn" type="button" id="master-msg-start-next-btn" title="Start Excel Study Plan item"><i class="fas fa-play"></i> Start Plan</button>`;
         actionBar.style.display = "flex";
         document.getElementById("master-msg-start-next-btn")?.addEventListener("click", () => {
           this.app.studyPlanTracker?.startTimerForItem?.(next.id);
@@ -14535,7 +14563,38 @@ class StudyPlanTracker {
       multNew: 3.4,
       multRefresh: 2.0,
       multQuick: 1.5,
+      taskKeyword: "",
     };
+  }
+
+  getTrackKeywords() {
+    const raw = String(this.plan?.settings?.taskKeyword || "");
+    return raw
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+  }
+
+  matchesStudyPlanTask(task) {
+    if (!task) return false;
+    if (task.studyPlanItemId) return true;
+    const keywords = this.getTrackKeywords();
+    if (!keywords.length) return false;
+    if (!this.app.isProductiveCategory?.(task.category)) return false;
+    const hay = `${task.description || ""} ${task.subcategory || ""} ${task.missionTopic || ""}`.toLowerCase();
+    return keywords.some((kw) => hay.includes(kw));
+  }
+
+  getTrackedMinutesForDate(dateStr = this.app.getDateString()) {
+    const keywords = this.getTrackKeywords();
+    if (!keywords.length) {
+      return Number(this.app.getProductiveMinutesForDate?.(dateStr) || 0);
+    }
+    return (this.app.state?.tasks || []).reduce((sum, task) => {
+      if (!task || task.date !== dateStr) return sum;
+      if (!this.matchesStudyPlanTask(task)) return sum;
+      return sum + Math.max(0, Number(task.duration) || 0);
+    }, 0);
   }
 
   _esc(text = "") {
@@ -14954,19 +15013,21 @@ class StudyPlanTracker {
     this.app.emitChange?.("study-plan", { skipMission: true, skipShadow: true });
   }
 
-  // Recalculate auto-tracked stopwatch hours strictly from tasks tagged with studyPlanItemId
+  // Recalculate auto-tracked stopwatch hours from studyPlanItemId OR configured track keyword
   syncFromTasks({ advanceItemId = null, silent = false } = {}) {
     if (!this.plan || !Array.isArray(this.plan.items)) return;
     const byDate = {};
     const byItemMins = {};
+    const hasKeywords = this.getTrackKeywords().length > 0;
     (this.app.state?.tasks || []).forEach((task) => {
       const itemId = task?.studyPlanItemId;
-      if (!itemId) return;
+      const matchesKeyword = hasKeywords && this.matchesStudyPlanTask(task);
+      if (!itemId && !matchesKeyword) return;
       const mins = Math.max(0, Number(task.duration) || 0);
       if (mins <= 0) return;
       const dKey = task.date || this.app.getDateString();
       byDate[dKey] = Number(((byDate[dKey] || 0) + mins / 60).toFixed(3));
-      byItemMins[itemId] = (byItemMins[itemId] || 0) + mins;
+      if (itemId) byItemMins[itemId] = (byItemMins[itemId] || 0) + mins;
     });
 
     const prevHash = JSON.stringify({ d: this.plan.autoLoggedHrs || {}, i: this.plan.autoLoggedByItem || {} });
@@ -15098,6 +15159,7 @@ class StudyPlanTracker {
     setVal("sp-set-mult-new", settings.multNew);
     setVal("sp-set-mult-refresh", settings.multRefresh);
     setVal("sp-set-mult-quick", settings.multQuick);
+    setVal("sp-set-keyword", settings.taskKeyword || "");
   }
 
   renderModal() {
@@ -15271,7 +15333,9 @@ class StudyPlanTracker {
         multNew: this._num(g("sp-set-mult-new"), 3.4),
         multRefresh: this._num(g("sp-set-mult-refresh"), 2.0),
         multQuick: this._num(g("sp-set-mult-quick"), 1.5),
+        taskKeyword: String(g("sp-set-keyword") || "").trim(),
       };
+      this.syncFromTasks({ silent: true });
       this._persistMutation();
       const panel = document.getElementById("study-plan-settings-panel");
       if (panel) panel.style.display = "none";

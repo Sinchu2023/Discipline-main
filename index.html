@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-21-autostartfix" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-22-sep-plan" />
   </head>
   <body>
     <!-- Login Gate (shown by default until auth resolves) -->
@@ -174,20 +174,6 @@
               <div class="shadow-mission-summary">
                 Scan by phase, execute the active block, and keep the compact checklist clean.
               </div>
-              <div class="sp-upnext-strip" id="study-plan-upnext-bar" style="display: none;">
-                <div class="sp-upnext-strip-info">
-                  <span class="sp-upnext-pill">NEXT</span>
-                  <span class="sp-upnext-strip-text" id="study-plan-upnext-text"></span>
-                </div>
-                <div class="sp-upnext-strip-actions">
-                  <button class="btn sp-mini-btn" id="study-plan-upnext-start-btn" type="button" title="Start timer for this item">
-                    <i class="fas fa-play"></i>
-                  </button>
-                  <button class="btn sp-mini-btn" id="study-plan-upnext-open-btn" type="button" title="Open Study Plan">
-                    <i class="fas fa-arrow-up-right-from-square"></i>
-                  </button>
-                </div>
-              </div>
               <div class="shadow-goal-list" id="shadow-goal-list-primary">
                 <div class="shadow-goal-item">
                   <div class="mission-copy">
@@ -219,6 +205,22 @@
           </div>
         </div>
       </section>
+
+      <!-- Standalone Excel Study Plan Next Strip (kept separate from Daily Mission) -->
+      <div class="sp-upnext-strip sp-upnext-standalone" id="study-plan-upnext-bar" style="display: none;">
+        <div class="sp-upnext-strip-info">
+          <span class="sp-upnext-pill">PLAN NEXT</span>
+          <span class="sp-upnext-strip-text" id="study-plan-upnext-text"></span>
+        </div>
+        <div class="sp-upnext-strip-actions">
+          <button class="btn sp-mini-btn" id="study-plan-upnext-start-btn" type="button" title="Start Excel Study Plan timer">
+            <i class="fas fa-play"></i>
+          </button>
+          <button class="btn sp-mini-btn" id="study-plan-upnext-open-btn" type="button" title="Open Excel Study Plan">
+            <i class="fas fa-arrow-up-right-from-square"></i>
+          </button>
+        </div>
+      </div>
 
       <!-- Main Content -->
       <div class="main-content">
@@ -554,6 +556,7 @@
               <label class="sp-field"><span>New mult.</span><input type="number" step="0.1" min="0" id="sp-set-mult-new" /></label>
               <label class="sp-field"><span>Refresh mult.</span><input type="number" step="0.1" min="0" id="sp-set-mult-refresh" /></label>
               <label class="sp-field"><span>Quick pass mult.</span><input type="number" step="0.1" min="0" id="sp-set-mult-quick" /></label>
+              <label class="sp-field"><span>Track keyword</span><input type="text" id="sp-set-keyword" placeholder="e.g. excel" title="Only tasks containing this keyword (comma-separated) count toward the target bar and plan hours. Leave blank to count all productive tasks." /></label>
             </div>
             <div class="sp-settings-footer">
               <button class="btn btn-danger sp-mini-btn" id="study-plan-clear-btn" type="button">
@@ -1132,6 +1135,6 @@
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="firebase-service.js?v=2026-03-15-phase4"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2026-12-22-perf-fix"></script>
+    <script type="module" src="assets/js/app.js?v=2026-12-22-sep-plan"></script>
   </body>
 </html>
