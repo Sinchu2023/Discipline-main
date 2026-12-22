@@ -3005,6 +3005,9 @@ class TaskManager {
             category: task.category,
             subcategory: task.subcategory,
             description: task.description || label,
+            missionTopic: task.missionTopic || "",
+            missionCheckId: task.missionCheckId || "",
+            studyPlanItemId: task.studyPlanItemId || "",
           });
         }),
       );
@@ -5320,14 +5323,18 @@ class InsightsManager {
     };
 
     return missionTasks
-      .filter(t => t.win && Array.isArray(t.win) && t.win.length === 2)
-      .map((t, idx) => {
+      .map((t, origIdx) => ({ t, origIdx }))
+      .filter(({ t }) => t.win && Array.isArray(t.win) && t.win.length === 2)
+      .map(({ t, origIdx }, idx) => {
         const [startH, endH] = t.win;
         const phase = t.phase || 'Core Study';
         const targetMins = t.target_minutes || t.estimated_minutes || 60;
         const subject = t.label || t.topic || `Task ${idx + 1}`;
         const type = typeCategory[phase] || 'main';
         const emoji = typeEmoji[phase] || '📌';
+        const checkId = typeof trainerEngine.getMissionCheckId === 'function'
+          ? trainerEngine.getMissionCheckId(t.topic, origIdx)
+          : '';
         return {
           id: `slot-${idx}`,
           label: `${emoji} ${subject} (${this.formatTimeWindow(t.win)})`,
@@ -5337,6 +5344,8 @@ class InsightsManager {
           targetMins,
           type,
           emoji,
+          missionCheckId: checkId,
+          missionTopic: t.topic || '',
           // Preserve original mission task for reference
           _missionTask: t,
         };
@@ -5384,30 +5393,50 @@ class InsightsManager {
     const slotMinutes = {};
     slots.forEach(s => { slotMinutes[s.id] = 0; });
 
+    const normalizeTopic = (v) =>
+      this.app.trainerEngine?.normalizeTopic?.(v) ||
+      String(v || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
     dayTasks.forEach(task => {
-      const ts = Number(task.startTime);
-      if (!ts) return;
-      const d = new Date(ts);
-      const taskH = d.getHours() + d.getMinutes() / 60;
       const dur = Number(task.duration) || 0;
       if (dur <= 0) return;
 
-      // Find the slot whose window (with tolerance) best contains this task start
+      // Prefer explicit slot/topic binding over start-time window proximity
       let bestSlot = null;
-      let bestOverlap = -Infinity;
-      slots.forEach(slot => {
-        const lo = slot.startH - TOLERANCE_H;
-        const hi = slot.endH + TOLERANCE_H;
-        if (taskH >= lo && taskH < hi) {
-          // Prefer the slot whose center is closest to the task start
-          const center = (slot.startH + slot.endH) / 2;
-          const overlap = -Math.abs(taskH - center);
-          if (overlap > bestOverlap) {
-            bestOverlap = overlap;
-            bestSlot = slot.id;
+      if (task.missionCheckId) {
+        const exact = slots.find(s => s.missionCheckId && s.missionCheckId === task.missionCheckId);
+        if (exact) bestSlot = exact.id;
+      }
+      if (!bestSlot && task.missionTopic) {
+        const normTaskTopic = normalizeTopic(task.missionTopic);
+        const byTopic = normTaskTopic
+          ? slots.find(s => s.missionTopic && normalizeTopic(s.missionTopic) === normTaskTopic)
+          : null;
+        if (byTopic) bestSlot = byTopic.id;
+      }
+
+      if (!bestSlot) {
+        const ts = Number(task.startTime);
+        if (!ts) return;
+        const d = new Date(ts);
+        const taskH = d.getHours() + d.getMinutes() / 60;
+
+        // Find the slot whose window (with tolerance) best contains this task start
+        let bestOverlap = -Infinity;
+        slots.forEach(slot => {
+          const lo = slot.startH - TOLERANCE_H;
+          const hi = slot.endH + TOLERANCE_H;
+          if (taskH >= lo && taskH < hi) {
+            // Prefer the slot whose center is closest to the task start
+            const center = (slot.startH + slot.endH) / 2;
+            const overlap = -Math.abs(taskH - center);
+            if (overlap > bestOverlap) {
+              bestOverlap = overlap;
+              bestSlot = slot.id;
+            }
           }
-        }
-      });
+        });
+      }
 
       if (bestSlot) slotMinutes[bestSlot] += dur;
     });
@@ -7339,8 +7368,10 @@ class ShadowEngine {
 
     return missionTasks.map((item, index) => {
       const topic = item?.topic || item?.label || `mission-${index + 1}`;
+      const checkId =
+        this.app.trainerEngine?.getMissionCheckId?.(topic, index) || null;
       const tracked =
-        this.app.trainerEngine?.getTopicProgress?.(topic, dateStr) || {
+        this.app.trainerEngine?.getTopicProgress?.(topic, dateStr, checkId) || {
           minutes: 0,
           sessions: 0,
         };
@@ -9284,16 +9315,24 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       "study", "work", "skill", "development", "core", "block", "slot", "session",
       "task", "time", "morning", "evening", "afternoon", "night", "daily", "plan",
       "focus", "deep", "light", "quick", "main", "part", "break", "rest", "walk",
-      "sleep", "prep", "exam", "subject", "topic", "class", "chapter", "module",
-      "notes", "note", "practice", "review", "revision", "recap", "training",
-      "physical", "productive", "miscellaneous", "waste", "distraction", "with",
-      "from", "into", "your", "this", "that", "area", "weak", "final", "build",
-      "start", "wind", "down", "lunch", "dinner", "meal", "reset", "mock", "test",
+      "sleep", "prep", "exam", "subject", "chapter", "module",
+      "training", "physical", "productive", "miscellaneous", "waste", "distraction",
+      "with", "from", "into", "your", "this", "that", "area", "weak", "final",
+      "build", "start", "wind", "down", "lunch", "dinner", "meal", "reset",
     ]);
-    const topicWords = normalizedTopic
-      .split(" ")
-      .filter((w) => w.length > 3 && !STOP_WORDS.has(w));
-    const hasUniqueWords = topicWords.length > 0;
+    const stemToken = (w) => {
+      if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
+      if (w.length > 4 && w.endsWith("es") && /(ch|sh|x|s|z)es$/.test(w)) return w.slice(0, -2);
+      if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) return w.slice(0, -1);
+      return w;
+    };
+    const toTokens = (text) =>
+      text
+        .split(" ")
+        .filter((w) => w.length > 2 && !STOP_WORDS.has(w))
+        .map(stemToken);
+    const topicTokens = [...new Set(toTokens(normalizedTopic))];
+    const hasUniqueWords = topicTokens.length > 0;
     let minutes = 0;
     let sessions = 0;
 
@@ -9301,11 +9340,17 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       if (!task || task.date !== dateStr) return;
 
       // Exact slot binding: if a logged session belongs to a specific mission slot,
-      // ONLY count it for that slot (never let a morning slot tick an evening slot).
-      if (checkId && task.missionCheckId) {
-        if (task.missionCheckId === checkId) {
+      // ONLY count it for that slot (never let one slot steal or tick another).
+      if (task.missionCheckId) {
+        if (checkId && task.missionCheckId === checkId) {
           minutes += Number(task.duration || 0);
           sessions += 1;
+        } else if (!checkId) {
+          const taskTopic = this.normalizeTopic(task.missionTopic || task.topic || "");
+          if (normalizedTopic && taskTopic && taskTopic === normalizedTopic) {
+            minutes += Number(task.duration || 0);
+            sessions += 1;
+          }
         }
         return;
       }
@@ -9315,21 +9360,29 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       const taskTopic = this.normalizeTopic(
         task.missionTopic || task.topic || "",
       );
+      // If the task is explicitly tagged with a different missionTopic, never let
+      // loose description overlap reassign it to another slot.
+      if (taskTopic) {
+        if (normalizedTopic && taskTopic === normalizedTopic) {
+          minutes += Number(task.duration || 0);
+          sessions += 1;
+        }
+        return;
+      }
+
       // Do NOT include task.category or task.subcategory — generic labels like
       // "Study / Skill Development" or "Core Study" caused unrelated tasks to auto-tick.
       const descText = this.normalizeTopic(task.description || "");
+      const descTokens = new Set(toTokens(descText));
 
       let matchesTopic = false;
-      if (normalizedTopic && taskTopic && taskTopic === normalizedTopic) {
+      if (normalizedTopic && descText && descText.includes(normalizedTopic) && normalizedTopic.length >= 6) {
         matchesTopic = true;
-      } else if (normalizedTopic && descText && descText.includes(normalizedTopic) && normalizedTopic.length >= 6) {
-        matchesTopic = true;
-      } else if (hasUniqueWords && descText) {
-        // Require stronger evidence than a single generic word overlap
-        const hits = topicWords.filter((w) => descText.includes(w));
-        matchesTopic = topicWords.length === 1
-          ? hits.length === 1
-          : hits.length >= Math.min(2, topicWords.length);
+      } else if (hasUniqueWords && descTokens.size > 0) {
+        // Match stemmed whole tokens so e.g. "Layout Assignment" matches
+        // "Layout Assignments" instead of leaking into "Layout Class".
+        const hits = topicTokens.filter((w) => descTokens.has(w));
+        matchesTopic = hits.length >= Math.min(2, topicTokens.length);
       }
 
       if (!matchesTopic) return;
@@ -10869,8 +10922,9 @@ ${topic || "No extra context provided"}`;
     const compromisesLeft = CONFIG.MAX_SLEEP_COMPROMISES_PER_7_DAYS -
       (this.app.shadowEngine?.countSleepCompromisesLast7() || 0);
     // Â§11 anti-misuse: track how many missions used full 1.5x buffer
-    return missions.map(m => {
-      const progress = this.getTopicProgress(m.topic);
+    return missions.map((m, idx) => {
+      const checkId = this.getMissionCheckId(m.topic, idx);
+      const progress = this.getTopicProgress(m.topic, this.app.getDateString(new Date()), checkId);
       const ratio = progress.minutes / Math.max(1, m.adjustedThreshold);
       // Â§9: strict tasks: delay >5 min = failure signal
       const isStrict = m.discipline_type === "STRICT";
