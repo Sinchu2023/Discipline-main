@@ -2059,9 +2059,10 @@ class DisciplineTracker {
     const todayStr = this.getDateString();
     const spMetrics = this.studyPlanTracker?.computeMetrics?.() || null;
     const planKeywords = spMetrics ? (this.studyPlanTracker?.getTrackKeywords?.() || []) : [];
-    const productiveMins = spMetrics
-      ? Number(this.studyPlanTracker?.getTrackedMinutesForDate?.(todayStr) ?? this.getProductiveMinutesForDate?.(todayStr) ?? 0)
-      : Number(this.getProductiveMinutesForDate?.(todayStr) || 0);
+    const productiveMins = Number(this.getProductiveMinutesForDate?.(todayStr) || 0);
+    const planTodayMins = spMetrics
+      ? Number(this.studyPlanTracker?.getTrackedMinutesForDate?.(todayStr) || 0)
+      : 0;
     const mode = this.trainerEngine?.getActiveTimetableMode?.() || "weekday";
     const defaultTargetHrs = mode === "sunday" ? 8 : 2;
     const rawTargetHrs = spMetrics?.settings
@@ -2086,6 +2087,7 @@ class DisciplineTracker {
             pct: spMetrics.totals.pct,
             aheadBehindHrs: spMetrics.totals.aheadBehindHrs,
             projectedFinishDate: spMetrics.totals.projectedFinishDate,
+            todayMins: planTodayMins,
             upNext: spMetrics.upNext,
           }
         : null,
@@ -2508,11 +2510,25 @@ class StopwatchManager {
         remoteTimerState?.status === "running" &&
         remoteTimerState?.activeTask?.startTime
       ) {
-        this.restoreFromCloud(remoteTimerState);
-        alert(
-          "A timer is already running on another device. Stop that timer before starting a new one.",
-        );
-        return;
+        const remoteCandidate = {
+          ...remoteTimerState.activeTask,
+          startTime: Number(remoteTimerState.startTime || remoteTimerState.activeTask.startTime),
+        };
+        if (this.isStaleActiveTask(remoteCandidate)) {
+          // Clear stale/abandoned cloud timer instead of snapping user back into an old task
+          this.app.cloudManager?.setTimerState?.({
+            status: "paused",
+            startTime: null,
+            elapsedBeforePause: 0,
+            activeTask: null,
+          }).catch(() => {});
+        } else {
+          this.restoreFromCloud(remoteTimerState);
+          alert(
+            "A timer is already running on another device. Stop that timer before starting a new one.",
+          );
+          return;
+        }
       }
       const rawName = (taskName || this.getTaskInputValue() || "").trim();
       if (!meta && !rawName) {
@@ -14586,10 +14602,8 @@ class StudyPlanTracker {
   }
 
   getTrackedMinutesForDate(dateStr = this.app.getDateString()) {
-    const keywords = this.getTrackKeywords();
-    if (!keywords.length) {
-      return Number(this.app.getProductiveMinutesForDate?.(dateStr) || 0);
-    }
+    // Only count tasks explicitly launched from the Study Plan (studyPlanItemId)
+    // OR matching a configured taskKeyword — never pull in unrelated daily work.
     return (this.app.state?.tasks || []).reduce((sum, task) => {
       if (!task || task.date !== dateStr) return sum;
       if (!this.matchesStudyPlanTask(task)) return sum;
