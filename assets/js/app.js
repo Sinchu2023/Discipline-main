@@ -2107,7 +2107,34 @@ class DisciplineTracker {
     if (!modeEl || !ratioEl || !pctEl || !fillEl) return;
     const snap = this.getCommandSnapshot();
     const isSun = snap.mode === "sunday";
-    // Keep the top Daily Target Bar strictly about your Daily Mission (zero Excel Study Plan override)
+    const sp = snap.studyPlan;
+    if (sp) {
+      // Excel Study Plan ONLY — never mixes in unrelated Daily Mission/manual work
+      const spTargetHrs = isSun
+        ? Number(this.studyPlanTracker?.plan?.settings?.sundayHrs ?? 8)
+        : Number(this.studyPlanTracker?.plan?.settings?.weekdayHrs ?? 2);
+      const spTargetMins = Math.max(30, Math.round((spTargetHrs || (isSun ? 8 : 2)) * 60));
+      const spTodayMins = Math.max(0, Number(sp.todayMins) || 0);
+      const spTodayPct = Math.min(999, Math.round((spTodayMins / spTargetMins) * 100));
+      const kwSuffix = snap.planKeywords?.length ? ` · ${snap.planKeywords.join(", ")}` : "";
+      modeEl.textContent = (isSun ? "EXCEL PLAN · SUNDAY" : "EXCEL PLAN · WEEKDAY") + kwSuffix;
+      modeEl.classList.toggle("is-sunday", isSun);
+      ratioEl.textContent = `${this.formatDuration(spTodayMins)} / ${this.formatDuration(spTargetMins)}`;
+      pctEl.textContent = `${spTodayPct}%`;
+      pctEl.classList.toggle("is-complete", spTodayPct >= 100);
+      fillEl.style.width = `${Math.min(100, Math.max(0, spTodayPct))}%`;
+      fillEl.classList.toggle("is-complete", spTodayPct >= 100);
+      if (pillEl) {
+        const ab = sp.aheadBehindHrs;
+        const abStr = `${ab >= 0 ? "+" : ""}${ab.toFixed(1)}h`;
+        pillEl.textContent = `Plan ${sp.pct}% · ${abStr}`;
+        pillEl.classList.toggle("is-ahead", ab >= 0);
+        pillEl.classList.toggle("is-behind", ab < 0);
+        pillEl.style.display = "inline-flex";
+      }
+      return;
+    }
+    // Fallback when no Excel Study Plan is imported
     modeEl.textContent = isSun ? "SUNDAY TARGET" : "WEEKDAY TARGET";
     modeEl.classList.toggle("is-sunday", isSun);
     ratioEl.textContent = `${this.formatDuration(snap.productiveMins)} / ${this.formatDuration(snap.targetMins)}`;
@@ -2116,7 +2143,6 @@ class DisciplineTracker {
     fillEl.style.width = `${Math.min(100, Math.max(0, snap.targetPct))}%`;
     fillEl.classList.toggle("is-complete", snap.targetPct >= 100);
     if (pillEl) {
-      // Hide Excel Study Plan badge from the Daily Mission bar; it renders inside the standalone PLAN NEXT strip below.
       pillEl.style.display = "none";
       pillEl.textContent = "";
     }
