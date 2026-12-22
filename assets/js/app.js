@@ -1007,36 +1007,41 @@ class FirebaseCloudManager {
     this.app.saveToStorage(
       CONFIG.STORAGE_KEYS.ROADMAP_PROMPT_DRAFT,
       typeof data.roadmapPromptDraft === "string" ? data.roadmapPromptDraft : "",
+      { syncCloud: false },
     );
     this.app.saveToStorage(
       CONFIG.STORAGE_KEYS.ROADMAP_RESPONSE_DRAFT,
       typeof data.roadmapResponseDraft === "string" ? data.roadmapResponseDraft : "",
+      { syncCloud: false },
     );
     this.app.saveToStorage(
       CONFIG.STORAGE_KEYS.TASK_PROMPT_DRAFT,
       typeof data.taskPromptDraft === "string" ? data.taskPromptDraft : "",
+      { syncCloud: false },
     );
     this.app.saveToStorage(
       CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT,
       typeof data.taskResponseDraft === "string" ? data.taskResponseDraft : "",
+      { syncCloud: false },
     );
     if (typeof data.taskResponseDraftSunday === "string") {
       this.app.saveToStorage(
         CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY,
         data.taskResponseDraftSunday,
+        { syncCloud: false },
       );
     }
 
-    await this.hydrateTasksFromCloudIfNeeded();
-    await this.hydrateFavoritesFromCloudIfNeeded();
-    await this.hydrateRoadmapFromCloudIfNeeded();
-    await this.hydrateStudyPlanFromCloudIfNeeded();
-    await this.hydrateClosedLoopFromCloudIfNeeded();
+    await Promise.all([
+      this.hydrateTasksFromCloudIfNeeded(),
+      this.hydrateFavoritesFromCloudIfNeeded(),
+      this.hydrateRoadmapFromCloudIfNeeded(),
+      this.hydrateStudyPlanFromCloudIfNeeded(),
+      this.hydrateClosedLoopFromCloudIfNeeded(),
+    ]);
 
     this.app.taskManager.initialize();
-    this.app.shadowEngine.refresh(false);
     this.app.trainerEngine.refresh();
-    this.app.flowEngine.refresh();
     this.app.studyPlanTracker?.renderUpNextStrip?.();
   }
 
@@ -1047,7 +1052,7 @@ class FirebaseCloudManager {
       .map((d) => this.app.normalizeTask({ id: d.id, ...(d.data() || {}) }))
       .sort((a, b) => a.startTime - b.startTime);
     this.hasHydratedTasks = true;
-    this.app.saveToStorage(CONFIG.STORAGE_KEYS.TASKS, this.app.state.tasks);
+    this.app.saveToStorage(CONFIG.STORAGE_KEYS.TASKS, this.app.state.tasks, { syncCloud: false });
   }
 
   async hydrateFavoritesFromCloudIfNeeded() {
@@ -1057,7 +1062,7 @@ class FirebaseCloudManager {
     const snap = await window.FirebaseServices.getDoc(ref);
     if (snap.exists() && snap.data().list) {
       this.app.state.favorites = snap.data().list.filter(f => !!f.label);
-      this.app.saveToStorage(CONFIG.STORAGE_KEYS.FAVORITES, this.app.state.favorites);
+      this.app.saveToStorage(CONFIG.STORAGE_KEYS.FAVORITES, this.app.state.favorites, { syncCloud: false });
     } else {
       // Fall back to old subcollection for migration
       const favSnap = await window.FirebaseServices.getDocs(this.favoritesCollection());
@@ -1065,7 +1070,7 @@ class FirebaseCloudManager {
         .map((d) => d.data() || {})
         .filter((f) => !!f.label);
       if (this.app.state.favorites.length) {
-        this.app.saveToStorage(CONFIG.STORAGE_KEYS.FAVORITES, this.app.state.favorites);
+        this.app.saveToStorage(CONFIG.STORAGE_KEYS.FAVORITES, this.app.state.favorites, { syncCloud: false });
       }
     }
   }
@@ -1076,11 +1081,11 @@ class FirebaseCloudManager {
     const snap = await window.FirebaseServices.getDoc(ref);
     if (snap.exists() && snap.data().modules) {
       this.app.trainerEngine.state.roadmap = snap.data();
-      this.app.saveToStorage(CONFIG.STORAGE_KEYS.ROADMAP_STATE, snap.data());
+      this.app.saveToStorage(CONFIG.STORAGE_KEYS.ROADMAP_STATE, snap.data(), { syncCloud: false });
     } else {
       // Empty state: roadmap not generated yet
       this.app.trainerEngine.state.roadmap = { modules: [], editMode: false };
-      this.app.saveToStorage(CONFIG.STORAGE_KEYS.ROADMAP_STATE, this.app.trainerEngine.state.roadmap);
+      this.app.saveToStorage(CONFIG.STORAGE_KEYS.ROADMAP_STATE, this.app.trainerEngine.state.roadmap, { syncCloud: false });
     }
   }
 
@@ -1320,7 +1325,7 @@ class FirebaseCloudManager {
         const roadmapData = snap.data();
         if (roadmapData && roadmapData.modules) {
           this.app.trainerEngine.state.roadmap = roadmapData;
-          this.app.saveToStorage(CONFIG.STORAGE_KEYS.ROADMAP_STATE, roadmapData);
+          this.app.saveToStorage(CONFIG.STORAGE_KEYS.ROADMAP_STATE, roadmapData, { syncCloud: false });
           this.app.trainerEngine.refresh();
         }
       },
@@ -1779,13 +1784,15 @@ class DisciplineTracker {
       return null;
     }
   }
-  saveToStorage(key, data) {
+  saveToStorage(key, data, { syncCloud = true } = {}) {
     try {
       localStorage.setItem(key, JSON.stringify(data));
     } catch (e) {
       console.error("storage save failed", e);
     }
-    this.cloudManager?.syncByStorageKey?.(key, data);
+    if (syncCloud) {
+      this.cloudManager?.syncByStorageKey?.(key, data);
+    }
   }
   async completeResetData() {
     const confirmed = window.confirm(
@@ -2279,11 +2286,7 @@ class DisciplineTracker {
     return loose || "Miscellaneous";
   }
   async initialize() {
-    if (!window.Chart) {
-      try {
-        await this.loadChartJS();
-      } catch { }
-    }
+    // Render local state and bind UI immediately — never block startup on CDN/network.
     this.uiManager.initialize();
     this.taskManager.initialize();
     this.shadowEngine.initialize();
@@ -2300,7 +2303,19 @@ class DisciplineTracker {
     else if (this.elements["active-task-indicator"])
       this.elements["active-task-indicator"].style.display = "none";
     window.addEventListener("online", () => this.syncManager.syncNow());
-    await this.syncManager.syncNow();
+
+    if (!window.Chart) {
+      this.loadChartJS()
+        .then(() => {
+          if (!this.graphManager?.charts?.productivity) {
+            this.graphManager?.initialize?.();
+          } else {
+            this.graphManager?.updateCharts?.();
+          }
+        })
+        .catch(() => {});
+    }
+    this.syncManager.syncNow().catch(() => {});
     await this.cloudManager.initialize();
   }
   startDayBoundaryWatcher() {
@@ -3642,19 +3657,38 @@ class UIManager {
     const el = document.getElementById("task-remaining");
     if (!el) return;
 
-    // Get mission tasks (each has a .win = [startHour, endHour])
-    const tasks = this.app.trainerEngine?.getDailyMissionTasks?.() || [];
-    if (!tasks.length) { el.style.display = "none"; return; }
+    const setEl = (cls, display, html) => {
+      if (el.className !== cls) el.className = cls;
+      if (el.style.display !== display) el.style.display = display;
+      if (html !== null && el.innerHTML !== html) el.innerHTML = html;
+    };
+
+    // Reuse cached mission entries instead of re-parsing the timetable (new Function + full scans) every second
+    const cache = this.app.trainerEngine?._missionStateCache;
+    let entries = null;
+    if (cache && cache.size > 0) {
+      entries = [];
+      cache.forEach((entry) => {
+        if (entry?.item) entries.push(entry);
+      });
+      entries.sort((a, b) => (a.idx ?? 0) - (b.idx ?? 0));
+    }
+    const tasks = entries
+      ? entries.map((e) => e.item)
+      : (this.app.trainerEngine?.getDailyMissionTasks?.() || []);
+    if (!tasks.length) { setEl("", "none", null); return; }
 
     const nowH = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
 
     // Find the currently active task window
     let active = null;
-    for (const t of tasks) {
+    let activeIdx = -1;
+    for (let i = 0; i < tasks.length; i++) {
+      const t = tasks[i];
       const win = t.win;
       if (!Array.isArray(win) || win.length < 2) continue;
       const [wStart, wEnd] = win;
-      if (nowH >= wStart && nowH < wEnd) { active = { task: t, wEnd }; break; }
+      if (nowH >= wStart && nowH < wEnd) { active = { task: t, wEnd }; activeIdx = entries ? entries[i].idx : i; break; }
     }
 
     // If nothing active right now, look for the very next upcoming task
@@ -3671,12 +3705,10 @@ class UIManager {
         const m = minsUntil % 60;
         const timeStr = h > 0 ? `${h}h ${m}m` : `${m}m`;
         const label = (next.task.label || next.task.topic || "").replace(/^[A-Z ]+:\s*/, "").slice(0, 28);
-        el.className = "";
-        el.style.display = "flex";
-        el.innerHTML = `<span class="remaining-icon">⏳</span><span class="remaining-label">next in</span><span class="remaining-value">${timeStr}</span><span class="remaining-label" style="opacity:0.4;margin-left:2px">— ${label}</span>`;
+        setEl("", "flex", `<span class="remaining-icon">⏳</span><span class="remaining-label">next in</span><span class="remaining-value">${timeStr}</span><span class="remaining-label" style="opacity:0.4;margin-left:2px">— ${label}</span>`);
         return;
       }
-      el.style.display = "none";
+      setEl("", "none", null);
       return;
     }
 
@@ -3694,19 +3726,23 @@ class UIManager {
     const isRunning = this.app.stopwatch?.isRunning ?? false;
     const activeTaskStartTime = this.app.state?.activeTask?.startTime ?? null;
 
-    // --- Count already-logged time for THIS specific slot (strict slot-isolated) ---
+    // --- Count already-logged time for THIS specific slot (cached until tasks/slot change) ---
     let minsAlreadyDone = 0;
     const activeTopic = active.task.topic || "";
     if (activeTopic && this.app.trainerEngine?.getTopicProgress) {
       const today = this.app.getDateString(now);
-      const activeIdx = this.app.trainerEngine
-        .getDailyMissionTasks?.()
-        ?.findIndex((t) => t.topic === active.task.topic && t.win?.[0] === active.task.win?.[0]);
       const activeCheckId = activeIdx >= 0
         ? this.app.trainerEngine.getMissionCheckId(activeTopic, activeIdx)
         : null;
-      const progress = this.app.trainerEngine.getTopicProgress(activeTopic, today, activeCheckId);
-      minsAlreadyDone = progress.minutes || 0;
+      const allTasks = this.app.state?.tasks || [];
+      const lastTask = allTasks.length ? allTasks[allTasks.length - 1] : null;
+      const progressCacheKey = `${today}|${activeCheckId || activeTopic}|${allTasks.length}|${lastTask?.updatedAt || lastTask?.id || 0}|${lastTask?.duration || 0}`;
+      if (this._taskRemainingProgressKey !== progressCacheKey) {
+        const progress = this.app.trainerEngine.getTopicProgress(activeTopic, today, activeCheckId);
+        this._taskRemainingProgressKey = progressCacheKey;
+        this._taskRemainingProgressMins = progress.minutes || 0;
+      }
+      minsAlreadyDone = this._taskRemainingProgressMins || 0;
     }
 
     if (!isRunning) {
@@ -3716,34 +3752,27 @@ class UIManager {
         if (minsAlreadyDone > 0) {
           const dh = Math.floor(minsAlreadyDone / 60), dm = minsAlreadyDone % 60;
           const doneStr = dh > 0 ? `${dh}h ${dm}m` : `${minsAlreadyDone}m`;
-          el.className = "on-track";
-          el.style.display = "flex";
-          el.innerHTML = `<span class="remaining-icon">✅</span><span class="remaining-label">done</span><span class="remaining-value">${doneStr}</span><span class="remaining-label" style="opacity:0.45;margin-left:2px">— ${label}</span>`;
+          setEl("on-track", "flex", `<span class="remaining-icon">✅</span><span class="remaining-label">done</span><span class="remaining-value">${doneStr}</span><span class="remaining-label" style="opacity:0.45;margin-left:2px">— ${label}</span>`);
         } else {
           // Fully missed
-          el.className = "overdue";
-          el.style.display = "flex";
-          el.innerHTML = `<span class="remaining-icon">⚠️</span><span class="remaining-label">missed</span><span class="remaining-label" style="opacity:0.45;margin-left:2px">— ${label}</span>`;
+          setEl("overdue", "flex", `<span class="remaining-icon">⚠️</span><span class="remaining-label">missed</span><span class="remaining-label" style="opacity:0.45;margin-left:2px">— ${label}</span>`);
         }
       } else if (minsAlreadyDone > 0) {
         // Mid-window break after doing some work — show progress + time left
         const dh = Math.floor(minsAlreadyDone / 60), dm = minsAlreadyDone % 60;
         const doneStr = dh > 0 ? `${dh}h ${dm}m` : `${minsAlreadyDone}m`;
-        el.className = "on-track";
-        el.style.display = "flex";
-        el.innerHTML = `<span class="remaining-icon">⏸</span><span class="remaining-label">break ·</span><span class="remaining-value">${doneStr} done</span><span class="remaining-label" style="opacity:0.4;margin-left:2px">· ${timeStr} left</span>`;
+        setEl("on-track", "flex", `<span class="remaining-icon">⏸</span><span class="remaining-label">break ·</span><span class="remaining-value">${doneStr} done</span><span class="remaining-label" style="opacity:0.4;margin-left:2px">· ${timeStr} left</span>`);
       } else {
         // No work done yet — show how late we are
         const lateFmtH = Math.floor(minsLate / 60);
         const lateFmtM = minsLate % 60;
         const lateStr = lateFmtH > 0 ? `${lateFmtH}h ${lateFmtM}m` : `${minsLate}m`;
-        el.className = minsLate >= 5 ? "late" : "on-track";
-        el.style.display = "flex";
+        const cls = minsLate >= 5 ? "late" : "on-track";
         if (minsLate >= 5) {
           const leftPart = minsLeft > 0 ? ` · <span class="remaining-left">${timeStr} left</span>` : ``;
-          el.innerHTML = `<span class="remaining-icon">🔴</span> <span class="remaining-value">${lateStr} late</span>${leftPart} <span class="remaining-label">— ${label}</span>`;
+          setEl(cls, "flex", `<span class="remaining-icon">🔴</span> <span class="remaining-value">${lateStr} late</span>${leftPart} <span class="remaining-label">— ${label}</span>`);
         } else {
-          el.innerHTML = `<span class="remaining-icon">⏱</span> <span class="remaining-value">${timeStr}</span> <span class="remaining-label">— ${label}</span>`;
+          setEl(cls, "flex", `<span class="remaining-icon">⏱</span> <span class="remaining-value">${timeStr}</span> <span class="remaining-label">— ${label}</span>`);
         }
       }
     } else {
@@ -3782,9 +3811,7 @@ class UIManager {
         idleBadge = ` <span class="late-start-badge" style="color:#ffc107;background:rgba(255,193,7,0.1);border-color:rgba(255,193,7,0.35);">~${idleStr} idle</span>`;
       }
 
-      el.className = minsLeft <= 0 ? "overdue" : "on-track";
-      el.style.display = "flex";
-      el.innerHTML = `<span class="remaining-icon">⏱</span><span class="remaining-label">left</span><span class="remaining-value">${timeStr}</span><span class="remaining-label" style="opacity:0.4;margin-left:2px">— ${label}</span>${lateBadge}${idleBadge}`;
+      setEl(minsLeft <= 0 ? "overdue" : "on-track", "flex", `<span class="remaining-icon">⏱</span><span class="remaining-label">left</span><span class="remaining-value">${timeStr}</span><span class="remaining-label" style="opacity:0.4;margin-left:2px">— ${label}</span>${lateBadge}${idleBadge}`);
     }
   }
   startMotivationRotation() {
@@ -9309,29 +9336,37 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     return true;
   }
 
+  static _TOPIC_STOP_WORDS = new Set([
+    "study", "work", "skill", "development", "core", "block", "slot", "session",
+    "task", "time", "morning", "evening", "afternoon", "night", "daily", "plan",
+    "focus", "deep", "light", "quick", "main", "part", "break", "rest", "walk",
+    "sleep", "prep", "exam", "subject", "chapter", "module",
+    "training", "physical", "productive", "miscellaneous", "waste", "distraction",
+    "with", "from", "into", "your", "this", "that", "area", "weak", "final",
+    "build", "start", "wind", "down", "lunch", "dinner", "meal", "reset",
+  ]);
+
+  _stemTopicToken(w) {
+    if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
+    if (w.length > 4 && w.endsWith("es") && /(ch|sh|x|s|z)es$/.test(w)) return w.slice(0, -2);
+    if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) return w.slice(0, -1);
+    return w;
+  }
+
+  _toTopicTokens(text) {
+    const stop = TrainerEngine._TOPIC_STOP_WORDS;
+    const out = [];
+    const words = text.split(" ");
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      if (w.length > 2 && !stop.has(w)) out.push(this._stemTopicToken(w));
+    }
+    return out;
+  }
+
   getTopicProgress(topic, dateStr = this.app.getDateString(new Date()), checkId = null) {
     const normalizedTopic = this.normalizeTopic(topic);
-    const STOP_WORDS = new Set([
-      "study", "work", "skill", "development", "core", "block", "slot", "session",
-      "task", "time", "morning", "evening", "afternoon", "night", "daily", "plan",
-      "focus", "deep", "light", "quick", "main", "part", "break", "rest", "walk",
-      "sleep", "prep", "exam", "subject", "chapter", "module",
-      "training", "physical", "productive", "miscellaneous", "waste", "distraction",
-      "with", "from", "into", "your", "this", "that", "area", "weak", "final",
-      "build", "start", "wind", "down", "lunch", "dinner", "meal", "reset",
-    ]);
-    const stemToken = (w) => {
-      if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
-      if (w.length > 4 && w.endsWith("es") && /(ch|sh|x|s|z)es$/.test(w)) return w.slice(0, -2);
-      if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) return w.slice(0, -1);
-      return w;
-    };
-    const toTokens = (text) =>
-      text
-        .split(" ")
-        .filter((w) => w.length > 2 && !STOP_WORDS.has(w))
-        .map(stemToken);
-    const topicTokens = [...new Set(toTokens(normalizedTopic))];
+    const topicTokens = [...new Set(this._toTopicTokens(normalizedTopic))];
     const hasUniqueWords = topicTokens.length > 0;
     let minutes = 0;
     let sessions = 0;
@@ -9373,7 +9408,7 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       // Do NOT include task.category or task.subcategory — generic labels like
       // "Study / Skill Development" or "Core Study" caused unrelated tasks to auto-tick.
       const descText = this.normalizeTopic(task.description || "");
-      const descTokens = new Set(toTokens(descText));
+      const descTokens = new Set(this._toTopicTokens(descText));
 
       let matchesTopic = false;
       if (normalizedTopic && descText && descText.includes(normalizedTopic) && normalizedTopic.length >= 6) {
@@ -10207,13 +10242,21 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
 
     const currentMissionDateKey = this.getCurrentMissionDateKey();
     const activeTimetableMode = this.getActiveTimetableMode();
-    this.syncTimetableToggleUI(activeTimetableMode);
     const forceDateRebuild =
       this._missionCacheDateKey &&
       this._missionCacheDateKey !== currentMissionDateKey;
     const forceModeRebuild =
       this._missionCacheMode &&
       this._missionCacheMode !== activeTimetableMode;
+
+    // Fast path for the 1-second live tick: only toggle active/expired classes.
+    if (skipRender && !rebuild && !forceDateRebuild && !forceModeRebuild && this._missionStateCache) {
+      this.applyMissionTimeStates(primaryContainer);
+      this.applyMissionTimeStates(secondaryContainer);
+      return;
+    }
+
+    this.syncTimetableToggleUI(activeTimetableMode);
 
     let tasks = null;
     if (rebuild || forceDateRebuild || forceModeRebuild || !this._missionStateCache) {
