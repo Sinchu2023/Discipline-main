@@ -2064,11 +2064,16 @@ class DisciplineTracker {
       ? Number(this.studyPlanTracker?.getTrackedMinutesForDate?.(todayStr) || 0)
       : 0;
     const mode = this.trainerEngine?.getActiveTimetableMode?.() || "weekday";
-    const defaultTargetHrs = mode === "sunday" ? 8 : 2;
-    const rawTargetHrs = spMetrics?.settings
-      ? (mode === "sunday" ? spMetrics.settings.sundayHrs : spMetrics.settings.weekdayHrs)
-      : defaultTargetHrs;
-    const targetMins = Math.max(30, Math.round((Number(rawTargetHrs) || defaultTargetHrs) * 60));
+    const defaultTargetMins = mode === "sunday" ? 480 : 120;
+    // Derive daily target from the active Daily Mission timetable (NOT overridden by Excel Study Plan!)
+    const missionTasks = this.trainerEngine?.getDailyMissionTasks?.({ mode }) || [];
+    const missionTargetMins = missionTasks.reduce((sum, t) => {
+      if (!t || t.secondary) return sum;
+      const cat = this.trainerEngine?.inferCategoryFromMissionItem?.(t) || "";
+      if (!this.isProductiveCategory?.(cat)) return sum;
+      return sum + Math.max(0, Number(t.target_minutes) || 0);
+    }, 0);
+    const targetMins = missionTargetMins >= 30 ? missionTargetMins : defaultTargetMins;
     const targetPct = Math.min(999, Math.round((productiveMins / targetMins) * 100));
     const missionScoreText = this.elements?.["shadow-mission-score"]?.textContent || "0/100";
     return {
@@ -2102,8 +2107,8 @@ class DisciplineTracker {
     if (!modeEl || !ratioEl || !pctEl || !fillEl) return;
     const snap = this.getCommandSnapshot();
     const isSun = snap.mode === "sunday";
-    const kwSuffix = snap.planKeywords?.length ? ` · ${snap.planKeywords.join(", ")}` : "";
-    modeEl.textContent = (isSun ? "SUNDAY TARGET" : "WEEKDAY TARGET") + kwSuffix;
+    // Keep the top Daily Target Bar strictly about your Daily Mission (zero Excel Study Plan override)
+    modeEl.textContent = isSun ? "SUNDAY TARGET" : "WEEKDAY TARGET";
     modeEl.classList.toggle("is-sunday", isSun);
     ratioEl.textContent = `${this.formatDuration(snap.productiveMins)} / ${this.formatDuration(snap.targetMins)}`;
     pctEl.textContent = `${snap.targetPct}%`;
@@ -2111,16 +2116,9 @@ class DisciplineTracker {
     fillEl.style.width = `${Math.min(100, Math.max(0, snap.targetPct))}%`;
     fillEl.classList.toggle("is-complete", snap.targetPct >= 100);
     if (pillEl) {
-      if (snap.studyPlan) {
-        const ab = snap.studyPlan.aheadBehindHrs;
-        const abStr = `${ab >= 0 ? "+" : ""}${ab.toFixed(1)}h`;
-        pillEl.textContent = `Plan ${snap.studyPlan.pct}% · ${abStr}`;
-        pillEl.classList.toggle("is-ahead", ab >= 0);
-        pillEl.classList.toggle("is-behind", ab < 0);
-        pillEl.style.display = "inline-flex";
-      } else {
-        pillEl.style.display = "none";
-      }
+      // Hide Excel Study Plan badge from the Daily Mission bar; it renders inside the standalone PLAN NEXT strip below.
+      pillEl.style.display = "none";
+      pillEl.textContent = "";
     }
   }
   emitChange(source = "unknown", opts = {}) {
@@ -15155,6 +15153,15 @@ class StudyPlanTracker {
     const next = metrics.upNext;
     const prefix = [next.series, next.lecture].filter(Boolean).join(" ");
     textEl.textContent = prefix ? `${prefix}: ${next.topic}` : next.topic;
+    const stripPill = document.getElementById("study-plan-upnext-progress");
+    if (stripPill) {
+      const ab = metrics.totals.aheadBehindHrs;
+      const abStr = `${ab >= 0 ? "+" : ""}${ab.toFixed(1)}h`;
+      stripPill.textContent = `Plan ${metrics.totals.pct}% · ${abStr}`;
+      stripPill.classList.toggle("is-ahead", ab >= 0);
+      stripPill.classList.toggle("is-behind", ab < 0);
+      stripPill.style.display = "inline-flex";
+    }
     bar.dataset.itemId = next.id;
     bar.style.display = "flex";
   }

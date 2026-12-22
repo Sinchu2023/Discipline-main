@@ -947,9 +947,11 @@
       }
       /* active (within window) pulse dot */
       .shadow-goal-item.mission-active-now .mission-title::before {
-        content: "?";
+        content: "●";
+        font-size: 0.62em;
+        vertical-align: middle;
         color: var(--success);
-        margin-right: 4px;
+        margin-right: 6px;
         animation: mission-pulse 1.4s ease-in-out infinite;
         display: inline-block;
       }
