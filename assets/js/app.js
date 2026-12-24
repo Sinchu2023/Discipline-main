@@ -11889,20 +11889,9 @@ class GraphManager {
           resize: { animation: { duration: 420, easing: "easeOutQuart" } },
         },
         plugins: {
-          legend: {
-            display: true,
-            position: "top",
-            align: "end",
-            labels: {
-              color: "#d4d4d8",
-              boxWidth: 12,
-              boxHeight: 8,
-              usePointStyle: true,
-              font: { family: "Inter, system-ui, sans-serif", size: 12 },
-            },
-          },
+          legend: { display: false },
           tooltip: {
-            displayColors: true,
+            displayColors: false,
             mode: "nearest",
             intersect: false,
             callbacks: {
@@ -11914,24 +11903,15 @@ class GraphManager {
         scales: {
           x: {
             ticks: {
-              color: "#a1a1aa",
               autoSkip: true,
               maxTicksLimit: 8,
               maxRotation: 0,
               minRotation: 0,
-              font: { family: "Inter, system-ui, sans-serif", size: 12 },
             },
-            grid: { color: "rgba(255, 255, 255, 0.05)" },
-            title: { display: true, text: "Date", color: "#8a8a93", font: { size: 12 } },
           },
           y: {
             beginAtZero: true,
-            ticks: {
-              color: "#a1a1aa",
-              callback: (v) => this.formatHoursForTooltip(v),
-              font: { family: "Inter, system-ui, sans-serif", size: 12 },
-            },
-            grid: { color: "rgba(255, 255, 255, 0.06)" },
+            ticks: { callback: (v) => this.formatHoursForTooltip(v) },
             title: { display: true, text: "Duration", color: "#8a8a93", font: { size: 12 } },
           },
         },
