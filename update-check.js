@@ -62,19 +62,7 @@
     if (!el) {
       el = document.createElement("div");
       el.id = BANNER_ID;
-      el.style.position = "fixed";
-      el.style.right = "10px";
-      el.style.bottom = "10px";
-      el.style.zIndex = "99999";
-      el.style.padding = "6px 8px";
-      el.style.borderRadius = "6px";
-      el.style.fontSize = "11px";
-      el.style.lineHeight = "1.2";
-      el.style.fontFamily = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
-      el.style.background = "rgba(0, 0, 0, 0.75)";
-      el.style.color = "#d7f9d1";
-      el.style.pointerEvents = "none";
-      el.style.boxShadow = "0 2px 8px rgba(0,0,0,0.35)";
+      el.className = "deployment-update-banner";
       document.body.appendChild(el);
     }
     el.textContent = text;

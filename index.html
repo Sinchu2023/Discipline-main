@@ -9,9 +9,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-22-excelbar" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-24-ux" />
   </head>
   <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <!-- Login Gate (shown by default until auth resolves) -->
     <div id="login-gate">
       <div class="login-gate-logo">&#9201;&#65039;</div>
@@ -52,14 +53,14 @@
       <!-- Header -->
       <header>
         <h1 class="app-title">
-          <i class="fas fa-stopwatch"></i> DISCIPLINE TRACKER PRO
+          <i class="fas fa-stopwatch" aria-hidden="true"></i> Discipline Tracker Pro
         </h1>
         <div class="view-controls">
           <div class="pipeline-menu-container" id="pipeline-menu-container">
-            <button class="btn" id="pipeline-menu-toggle" aria-label="Open pipeline menu">
-              <i class="fas fa-road"></i> Pipeline
+            <button class="btn" id="pipeline-menu-toggle" type="button" aria-label="Open pipeline menu" aria-expanded="false" aria-controls="pipeline-menu" aria-haspopup="dialog">
+              <i class="fas fa-road" aria-hidden="true"></i> Pipeline
             </button>
-            <div class="pipeline-menu" id="pipeline-menu" role="menu">
+            <div class="pipeline-menu" id="pipeline-menu" role="dialog" aria-label="Pipeline menu">
               <button class="btn" id="open-trainer" role="menuitem">
                 <i class="fas fa-road"></i> View Pipeline
               </button>
@@ -84,10 +85,10 @@
           </button>
           <button class="btn" id="google-login-btn" disabled title="Initializing authentication...">Google Login</button>
           <div class="profile-menu-container" id="profile-menu-container">
-            <button class="btn profile-trigger" id="profile-menu-toggle" aria-label="Open profile menu">
-              <i class="fas fa-user"></i>
+            <button class="btn profile-trigger" id="profile-menu-toggle" type="button" aria-label="Open profile menu" aria-expanded="false" aria-controls="profile-menu" aria-haspopup="dialog">
+              <i class="fas fa-user" aria-hidden="true"></i>
             </button>
-            <div class="profile-menu" id="profile-menu" role="menu">
+            <div class="profile-menu" id="profile-menu" role="dialog" aria-label="Profile menu">
               <div class="profile-name" id="auth-user-name"></div>
               <button class="btn" id="import-data" role="menuitem"><i class="fas fa-upload"></i> Import</button>
               <button class="btn" id="export-data" role="menuitem"><i class="fas fa-download"></i> Export Data (CSV/JSON)</button>
@@ -105,6 +106,7 @@
         </div>
       </header>
 
+      <main id="main-content">
       <!-- Date and Time Display -->
       <div class="date-display">
         <div id="current-date">February 8, 2026</div>
@@ -143,7 +145,7 @@
             <span class="daily-target-plan-pill" id="daily-target-plan-pill" style="display: none;"></span>
             <button class="cl-reserve-pill" id="closed-loop-pill" type="button" title="Emergency Reserves, IF-THEN rules & restart notes">
               <i class="fas fa-shield-halved"></i>
-              <span id="closed-loop-pill-text">2/2</span>
+              <span id="closed-loop-pill-text">2/2 Reserves</span>
             </button>
             <span class="daily-target-pct" id="daily-target-pct">0%</span>
           </div>
@@ -228,14 +230,16 @@
         <!-- Stopwatch Section -->
         <div class="stopwatch-container">
           <!-- Stopwatch Display -->
-          <div class="stopwatch-display" id="stopwatch">00:00:00</div>
+          <output class="stopwatch-display" id="stopwatch" aria-label="Active stopwatch timer" aria-live="off">00:00:00</output>
 
           <!-- Task Input -->
           <div class="task-input-container">
+            <label for="task-input" class="sr-only">Task name</label>
             <input
               type="text"
               class="task-input"
               id="task-input"
+              aria-label="Task name"
               placeholder="Enter task name..."
               maxlength="50"
             />
@@ -312,23 +316,23 @@
           </div>
 
           <!-- Favorites Section -->
-          <h3 class="section-title">
-            <i class="fas fa-star"></i> Quick Start Favorites
-          </h3>
+          <h2 class="section-title">
+            <i class="fas fa-star" aria-hidden="true"></i> Quick Start Favorites
+          </h2>
           <div class="favorites-grid" id="favorites-grid"></div>
 
           <!-- Activities -->
-          <h3 class="section-title">
-            <i class="fas fa-tasks"></i> Activities
-          </h3>
+          <h2 class="section-title">
+            <i class="fas fa-tasks" aria-hidden="true"></i> Activities
+          </h2>
           <div class="task-history-bar">
-            <button class="btn" id="tasks-prev-day" type="button">
-              <i class="fas fa-chevron-left"></i>
+            <button class="btn" id="tasks-prev-day" type="button" aria-label="Previous day" title="Previous day">
+              <i class="fas fa-chevron-left" aria-hidden="true"></i>
             </button>
-            <input type="date" id="tasks-date-picker" class="task-date-picker" />
+            <input type="date" id="tasks-date-picker" class="task-date-picker" aria-label="Select activity date" />
             <button class="btn" id="tasks-today-btn" type="button">Today</button>
-            <button class="btn" id="tasks-next-day" type="button">
-              <i class="fas fa-chevron-right"></i>
+            <button class="btn" id="tasks-next-day" type="button" aria-label="Next day" title="Next day">
+              <i class="fas fa-chevron-right" aria-hidden="true"></i>
             </button>
             <div class="task-history-label" id="tasks-date-label">Today</div>
           </div>
@@ -344,7 +348,7 @@
                 <i class="fas fa-chart-line"></i> Productivity Trend
               </div>
               <div class="graph-controls">
-                <select class="range-select" id="prod-range">
+                <select class="range-select" id="prod-range" aria-label="Productivity chart time range">
                   <option value="weekly">Weekly Avg</option>
                   <option value="15davg">15-Day Avg</option>
                   <option value="monthlyavg">Monthly Avg</option>
@@ -354,12 +358,13 @@
                   <option value="3m">3 Months</option>
                   <option value="1y">1 Year</option>
                 </select>
-                <select class="range-select" id="prod-filter">
+                <select class="range-select" id="prod-filter" aria-label="Productivity chart metric filter">
                   <option value="productivity" selected>Productivity</option>
                   <option value="total_distraction">Total Distraction</option>
                   <option value="logged_distraction">Logged Distraction</option>
                 </select>
                 <span class="prod-total-counter" id="prod-filter-total">0h 00m</span>
+                <div id="chart-live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
               </div>
             </div>
             <div class="graph-kpi-row">
@@ -481,6 +486,7 @@
           </div>
         </div>
       </div>
+      </main>
     </div>
 
     <!-- Screensaver trigger button (fixed bottom-right) -->
@@ -489,10 +495,10 @@
     </button>
 
     <!-- Edit Tasks Modal -->
-    <div class="modal-overlay" id="edit-tasks-modal">
+    <div class="modal-overlay" id="edit-tasks-modal" role="dialog" aria-modal="true" aria-labelledby="edit-tasks-modal-title">
       <div class="modal">
         <div class="modal-header edit-tasks-modal-header">
-          <h2 class="modal-title">Edit Daily Tasks (JS/JSON Array)</h2>
+          <h2 class="modal-title" id="edit-tasks-modal-title">Edit Daily Tasks (JS/JSON Array)</h2>
           <div class="edit-tasks-header-actions">
             <label class="timetable-mode-switch" id="edit-tasks-day-toggle-wrap" title="Switch to Sunday timetable">
               <input type="checkbox" id="edit-tasks-day-toggle" aria-label="Switch to Sunday timetable" />
@@ -521,7 +527,7 @@
     </div>
 
     <!-- Private Study Plan Tracker Modal (generic; data lives strictly in your private Firebase) -->
-    <div class="modal-overlay" id="study-plan-modal">
+    <div class="modal-overlay" id="study-plan-modal" role="dialog" aria-modal="true" aria-labelledby="study-plan-title">
       <div class="modal sp-modal">
         <div class="modal-header sp-modal-header">
           <div>
@@ -583,11 +589,11 @@
             <div class="sp-upnext-card" id="study-plan-upnext-card" style="display: none;"></div>
             <div class="sp-phase-strip" id="study-plan-phases"></div>
             <div class="sp-controls">
-              <input type="text" id="study-plan-search" class="task-input sp-search" placeholder="Search topic, series, or notes..." />
-              <select id="study-plan-phase-filter" class="range-select">
+              <input type="text" id="study-plan-search" class="task-input sp-search" aria-label="Search study plan items by topic, series, or notes" placeholder="Search topic, series, or notes..." />
+              <select id="study-plan-phase-filter" class="range-select" aria-label="Filter study plan by phase">
                 <option value="all">All phases</option>
               </select>
-              <select id="study-plan-status-filter" class="range-select">
+              <select id="study-plan-status-filter" class="range-select" aria-label="Filter study plan by status">
                 <option value="all">All statuses</option>
                 <option value="pending">Pending only</option>
                 <option value="Done">Done only</option>
@@ -603,8 +609,8 @@
                     <th>Hrs</th>
                     <th>Planned</th>
                     <th>Status</th>
-                    <th>Notes</th>
-                    <th></th>
+                    <th scope="col">Notes</th>
+                    <th scope="col"><span class="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody id="study-plan-tbody"></tbody>
@@ -619,11 +625,11 @@
     </div>
 
     <!-- Closed-Loop Companion Modal (Reserves + WOOP IF-THEN Rules + Resume Notes) -->
-    <div class="modal-overlay" id="closed-loop-modal">
+    <div class="modal-overlay" id="closed-loop-modal" role="dialog" aria-modal="true" aria-labelledby="closed-loop-modal-title">
       <div class="modal cl-modal">
         <div class="modal-header">
           <div>
-            <h2 class="modal-title"><i class="fas fa-shield-halved"></i> Closed-Loop Engine</h2>
+            <h2 class="modal-title" id="closed-loop-modal-title"><i class="fas fa-shield-halved" aria-hidden="true"></i> Closed-Loop Engine</h2>
             <div class="cl-modal-subtitle">Private local + Firebase sync — built on behavioral science (no spam, zero public data).</div>
           </div>
           <button class="btn" id="close-closed-loop-modal" type="button" aria-label="Close modal">
@@ -678,10 +684,10 @@
     </div>
 
     <!-- Trainer Window -->
-    <div class="modal-overlay" id="trainer-modal">
+    <div class="modal-overlay" id="trainer-modal" role="dialog" aria-modal="true" aria-labelledby="trainer-modal-title">
       <div class="modal">
         <div class="modal-header">
-          <h2 class="modal-title">Master Study Pipeline</h2>
+          <h2 class="modal-title" id="trainer-modal-title">Master Study Pipeline</h2>
           <button class="btn" id="close-trainer-modal" aria-label="Close modal">
             <i class="fas fa-times"></i>
           </button>
@@ -1047,10 +1053,10 @@
     </div>
 
     <!-- Report Modal -->
-    <div class="modal-overlay" id="report-modal">
+    <div class="modal-overlay" id="report-modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
       <div class="modal">
         <div class="modal-header">
-          <h2 class="modal-title">Performance Report</h2>
+          <h2 class="modal-title" id="report-modal-title">Performance Report</h2>
           <button class="btn" id="close-modal" aria-label="Close modal">
             <i class="fas fa-times"></i>
           </button>
@@ -1069,10 +1075,10 @@
     </div>
 
     <!-- Shadow Ranks Modal -->
-    <div class="modal-overlay" id="shadow-ranks-modal">
+    <div class="modal-overlay" id="shadow-ranks-modal" role="dialog" aria-modal="true" aria-labelledby="shadow-ranks-modal-title">
       <div class="modal">
         <div class="modal-header">
-          <h2 class="modal-title">SHADOW Ranks Guide</h2>
+          <h2 class="modal-title" id="shadow-ranks-modal-title">SHADOW Ranks Guide</h2>
           <button class="btn" id="close-shadow-ranks-modal" aria-label="Close modal">
             <i class="fas fa-times"></i>
           </button>
@@ -1085,10 +1091,10 @@
     </div>
 
     <!-- AI Insights Modal -->
-    <div class="modal-overlay" id="insights-modal">
+    <div class="modal-overlay" id="insights-modal" role="dialog" aria-modal="true" aria-labelledby="insights-modal-title">
       <div class="modal" style="max-width: 900px;">
         <div class="modal-header">
-          <h2 class="modal-title"><i class="fas fa-brain"></i> AI Insights</h2>
+          <h2 class="modal-title" id="insights-modal-title"><i class="fas fa-brain" aria-hidden="true"></i> AI Insights</h2>
           <button class="btn" id="close-insights-modal" aria-label="Close modal">
             <i class="fas fa-times"></i>
           </button>
@@ -1136,6 +1142,6 @@
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="firebase-service.js?v=2026-03-15-phase4"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2026-12-22-excelbar"></script>
+    <script type="module" src="assets/js/app.js?v=2026-12-24-ux"></script>
   </body>
 </html>

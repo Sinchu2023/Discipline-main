@@ -6490,6 +6490,288 @@ header,
 }
 .cl-empty {
   font-size: 0.78rem;
-  color: #71717a;
+  color: #8a8a93;
   padding: 6px 0;
+}
+
+/* ============================================================================
+   WCAG 2.2 AA Accessibility Pass (contrast, borders, focus, skip link, reflow)
+   ============================================================================ */
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 100000;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #f4f4f6;
+  color: #050506;
+  font-weight: 600;
+  font-size: 0.875rem;
+  text-decoration: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  transition: top 150ms ease;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  top: 12px;
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+.deployment-update-banner {
+  position: fixed;
+  right: 10px;
+  bottom: 10px;
+  z-index: 99999;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #09090b;
+  color: #d7f9d1;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+/* AA contrast upgrades (>= 4.5:1 on dark obsidian surfaces) */
+.stat-label,
+.daily-target-mode,
+.master-msg-status,
+.master-msg-time,
+.cl-modal-subtitle {
+  color: #8a8a93 !important;
+}
+.mission-time-badge,
+.mission-expired .mission-time-badge {
+  color: #919196 !important;
+}
+#graph-total-distraction {
+  color: #ef6461 !important;
+}
+.conn-btn:not(.secondary) {
+  background: #1d4ed8 !important;
+  color: #f4f4f6 !important;
+}
+.sp-table thead th {
+  background: #09090b !important;
+  color: #d4d4d8 !important;
+}
+
+/* Non-text contrast: form control borders >= 3:1 against dark surfaces */
+.task-input,
+.task-date-picker,
+.range-select {
+  border-color: #6b6b73 !important;
+}
+.task-input:focus-visible,
+.task-date-picker:focus-visible,
+.range-select:focus-visible {
+  border-color: #d4d4d8 !important;
+}
+
+/* Readability floor: avoid sub-12px meta labels */
+.stat-label,
+.daily-target-mode,
+.daily-target-plan-pill,
+.cl-reserve-pill,
+.mission-time-badge,
+.master-msg-status,
+.master-msg-time {
+  font-size: max(0.75rem, 12px) !important;
+}
+
+/* Keyboard focus visibility + prevent off-screen overlap under sticky headers */
+button,
+a[href],
+input,
+select,
+textarea,
+[tabindex="0"] {
+  scroll-margin-top: 84px;
+  scroll-margin-bottom: 64px;
+}
+button:focus-visible,
+a[href]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex="0"]:focus-visible {
+  outline: 2px solid #f4f4f6 !important;
+  outline-offset: 2px !important;
+}
+
+/* Reflow at 320px-376px */
+.github-heatmap-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+}
+@media (max-width: 480px) {
+  .sp-upnext-strip,
+  .master-msg-action-bar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  .sp-upnext-strip-text,
+  .master-msg-action-text {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: unset !important;
+    min-width: 0 !important;
+  }
+}
+
+/* ============================================================================
+   Usability Heuristics Pass (layout flow, targets, states, rhythm, tokens)
+   ============================================================================ */
+:root {
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --ux-radius-sm: 8px;
+  --ux-radius-md: 12px;
+  --ux-radius-lg: 16px;
+}
+
+/* Unified typography (2 families + crisp readable scale) */
+body,
+button,
+input,
+select,
+textarea,
+.deployment-update-banner {
+  font-family: var(--font-sans) !important;
+}
+.stopwatch-display,
+.mission-time-badge,
+.cl-reserve-pill,
+.stat-value,
+#current-time {
+  font-family: var(--font-mono) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* #3: Single vertical column for chronological Daily Mission scanning */
+.daily-mission-section .mission-phase-items {
+  grid-template-columns: 1fr !important;
+  gap: 0.5rem !important;
+}
+
+/* #4, #7, #8, #20, #21, #22: Clear state signifiers without noisy strikethrough */
+.mission-time-badge {
+  cursor: default;
+  text-decoration: none !important;
+}
+.mission-expired {
+  text-decoration: none !important;
+  opacity: 0.66 !important;
+}
+.mission-expired .mission-title {
+  text-decoration: none !important;
+  color: #a1a1aa !important;
+}
+.shadow-goal-done .mission-title {
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 255, 255, 0.35);
+  color: #b4b4bc;
+}
+.mission-expired .mission-start-btn {
+  opacity: 0.5;
+  border-style: dashed;
+}
+.shadow-goal-item.mission-active-now {
+  background: linear-gradient(90deg, rgba(110, 231, 183, 0.12), #09090b 65%) !important;
+  border-color: rgba(110, 231, 183, 0.45) !important;
+  border-left: 3px solid #6ee7b7 !important;
+}
+
+/* #6 & #26: Larger hit targets and comfortable separation between Play & Check */
+.mission-row-actions {
+  gap: 0.9rem !important;
+  padding-left: 0.5rem;
+}
+.mission-start-btn {
+  width: 32px !important;
+  height: 32px !important;
+  font-size: 0.78rem !important;
+  border-radius: var(--ux-radius-sm) !important;
+}
+.shadow-goal-item .mission-check {
+  width: 22px !important;
+  height: 22px !important;
+  cursor: pointer;
+}
+
+/* #9, #23, #24: Shadow Master footer breathing room & stronger Start Plan CTA */
+.master-msg-bubbles {
+  padding: 14px 16px 20px !important;
+  gap: 10px !important;
+}
+.master-msg-action-bar {
+  padding: 14px 18px !important;
+  gap: 14px !important;
+}
+.master-start-plan-btn {
+  min-height: 36px !important;
+  padding: 0.5rem 1rem !important;
+  font-size: 0.84rem !important;
+  border-radius: var(--ux-radius-sm) !important;
+  white-space: nowrap;
+}
+
+/* #16, #17, #19: Comfortable section headers, heatmap text & Activities controls */
+.section-title {
+  font-size: 0.8125rem !important;
+  text-transform: none !important;
+  letter-spacing: 0.02em !important;
+}
+.heatmap-best-day-text {
+  font-size: 0.75rem !important;
+}
+.task-history-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem !important;
+  margin-bottom: 0.9rem !important;
+}
+.task-history-bar #tasks-today-btn {
+  margin-inline: 0.2rem;
+}
+
+/* #2 & #12: Consistent button radius & clean base rhythm */
+.btn,
+.cl-btn-sm,
+.sp-mini-btn,
+.conn-btn,
+.master-refresh-btn {
+  border-radius: var(--ux-radius-sm) !important;
+}
+.graph-card,
+.shadow-card,
+.daily-target-bar,
+.master-msg-card,
+.modal {
+  border-radius: var(--ux-radius-lg) !important;
+}
+.stat-card,
+.task-card,
+.shadow-goal-item,
+.sp-upnext-strip,
+.cl-inline-bar,
+.cl-section {
+  border-radius: var(--ux-radius-md) !important;
 }

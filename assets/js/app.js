@@ -775,6 +775,16 @@ class FirebaseCloudManager {
       if (!container || container.contains(e.target)) return;
       this.closePipelineMenu();
     });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (this.app.elements["profile-menu"]?.classList.contains("open")) {
+        this.closeProfileMenu();
+        this.app.elements["profile-menu-toggle"]?.focus?.();
+      } else if (this.app.elements["pipeline-menu"]?.classList.contains("open")) {
+        this.closePipelineMenu();
+        this.app.elements["pipeline-menu-toggle"]?.focus?.();
+      }
+    });
   }
 
   toggleProfileMenu() {
@@ -784,19 +794,23 @@ class FirebaseCloudManager {
     const isOpen = menu.classList.contains("open");
     if (isOpen) {
       menu.classList.remove("open");
+      toggle?.setAttribute("aria-expanded", "false");
     } else {
       if (toggle) {
         const rect = toggle.getBoundingClientRect();
         menu.style.top = (rect.bottom + 8) + "px";
         menu.style.right = (window.innerWidth - rect.right) + "px";
         menu.style.left = "";
+        toggle.setAttribute("aria-expanded", "true");
       }
       menu.classList.add("open");
+      setTimeout(() => menu.querySelector("button:not([disabled]), a, [tabindex='0']")?.focus?.(), 0);
     }
   }
 
   closeProfileMenu() {
     this.app.elements["profile-menu"]?.classList.remove("open");
+    this.app.elements["profile-menu-toggle"]?.setAttribute("aria-expanded", "false");
   }
 
   togglePipelineMenu() {
@@ -806,6 +820,7 @@ class FirebaseCloudManager {
     const isOpen = menu.classList.contains("open");
     if (isOpen) {
       menu.classList.remove("open");
+      toggle?.setAttribute("aria-expanded", "false");
     } else {
       // Close profile menu when opening pipeline menu
       this.closeProfileMenu();
@@ -814,14 +829,17 @@ class FirebaseCloudManager {
         menu.style.top = (rect.bottom + 8) + "px";
         menu.style.left = rect.left + "px";
         menu.style.right = "";
+        toggle.setAttribute("aria-expanded", "true");
       }
       menu.classList.add("open");
+      setTimeout(() => menu.querySelector("button:not([disabled]), a, [tabindex='0']")?.focus?.(), 0);
     }
   }
 
   closePipelineMenu() {
     const menu = this.app.elements["pipeline-menu"];
     if (menu) menu.classList.remove("open");
+    this.app.elements["pipeline-menu-toggle"]?.setAttribute("aria-expanded", "false");
     const status = this.app.elements["pipeline-copy-status"];
     if (status) { status.textContent = ""; status.classList.remove("visible"); }
   }
@@ -2292,11 +2310,11 @@ class DisciplineTracker {
       const totalMinutes = Math.round(normalized * 60);
       const hour = Math.floor(totalMinutes / 60);
       const mins = totalMinutes % 60;
-      const period = hour >= 12 ? "PM" : "AM";
+      const period = hour >= 12 ? "pm" : "am";
       const hour12 = hour % 12 === 0 ? 12 : hour % 12;
       return `${hour12}:${mins.toString().padStart(2, "0")} ${period}`;
     };
-    return `${fmt(startH)} - ${fmt(endH)}`;
+    return `${fmt(startH)} – ${fmt(endH)}`;
   }
   isProductiveCategory(category) {
     if (!category) return false;
@@ -3054,7 +3072,7 @@ class TaskManager {
           ? `<span class="task-source-badge is-mission">MISSION</span>`
           : "";
       el.className = `task-card ${categoryClass}`;
-      el.innerHTML = `<div class="task-header"><div class="task-name">${isSleep ? "[SLEEP]" : "[TASK]"} ${this.app.escapeHtml(task.category)} - ${this.app.escapeHtml(task.subcategory)} ${sourceBadge}</div><div class="task-duration">${this.app.formatDuration(task.duration)}</div></div><div class="task-time">${this.app.formatTime(task.startTime)} - ${this.app.formatTime(task.endTime)}</div><div class="task-time">${this.app.escapeHtml(task.description || "")}</div><div class="task-actions">${!isSleep ? `<button class="btn btn-success restart-task-btn" data-id="${this.app.escapeHtml(task.id)}" title="Start timer for this task"><i class="fas fa-play"></i> Start</button>` : ""}<button class="btn ${editClass}" data-id="${this.app.escapeHtml(task.id)}"><i class="fas fa-pen"></i> ${editLabel}</button><button class="btn delete-task-btn" data-id="${this.app.escapeHtml(task.id)}"><i class="fas fa-trash"></i> Delete</button></div>`;
+      el.innerHTML = `<div class="task-header"><h3 class="task-name">${isSleep ? "[SLEEP]" : "[TASK]"} ${this.app.escapeHtml(task.category)} - ${this.app.escapeHtml(task.subcategory)} ${sourceBadge}</h3><div class="task-duration">${this.app.formatDuration(task.duration)}</div></div><div class="task-time">${this.app.formatTime(task.startTime)} - ${this.app.formatTime(task.endTime)}</div><div class="task-time">${this.app.escapeHtml(task.description || "")}</div><div class="task-actions">${!isSleep ? `<button class="btn btn-success restart-task-btn" data-id="${this.app.escapeHtml(task.id)}" title="Start timer for this task"><i class="fas fa-play" aria-hidden="true"></i> Start</button>` : ""}<button class="btn ${editClass}" data-id="${this.app.escapeHtml(task.id)}"><i class="fas fa-pen" aria-hidden="true"></i> ${editLabel}</button><button class="btn delete-task-btn" data-id="${this.app.escapeHtml(task.id)}"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></div>`;
       c.appendChild(el);
     });
     document
@@ -3826,9 +3844,9 @@ class UIManager {
         const cls = minsLate >= 5 ? "late" : "on-track";
         if (minsLate >= 5) {
           const leftPart = minsLeft > 0 ? ` · <span class="remaining-left">${timeStr} left</span>` : ``;
-          setEl(cls, "flex", `<span class="remaining-icon">🔴</span> <span class="remaining-value">${lateStr} late</span>${leftPart} <span class="remaining-label">— ${label}</span>`);
+          setEl(cls, "flex", `<span class="remaining-icon" aria-hidden="true">🔴</span> <span class="remaining-value">Status: ${lateStr} late</span>${leftPart} <span class="remaining-label">— ${label}</span>`);
         } else {
-          setEl(cls, "flex", `<span class="remaining-icon">⏱</span> <span class="remaining-value">${timeStr}</span> <span class="remaining-label">— ${label}</span>`);
+          setEl(cls, "flex", `<span class="remaining-icon" aria-hidden="true">⏱</span> <span class="remaining-value">On track: ${timeStr}</span> <span class="remaining-label">— ${label}</span>`);
         }
       }
     } else {
@@ -6474,10 +6492,10 @@ Be specific. Reference actual numbers from the data. No generic motivational flu
     } else {
       return `
         <div class="insight-card" style="border-left:3px solid #fbbf24;background:rgba(251,191,36,0.05);">
-          <h4 style="display:flex;align-items:center;gap:0.5rem;margin:0 0 0.5rem;">
-            <span class="conn-dot disconnected"></span>
-            <i class="fas fa-desktop"></i> Local AI Not Connected
-          </h4>
+          <h3 style="display:flex;align-items:center;gap:0.5rem;margin:0 0 0.5rem;font-size:1rem;">
+            <span class="conn-dot disconnected" aria-hidden="true"></span>
+            <i class="fas fa-desktop" aria-hidden="true"></i> Local AI Not Connected
+          </h3>
           <p style="color:var(--text-secondary);font-size:0.85rem;margin:0 0 0.75rem;">
             Connect to your laptop's Ollama for unlimited, private AI analysis.
             <br><strong>Requirements:</strong> Chrome/Edge 142+, Ollama running, <code>OLLAMA_ORIGINS</code> set.
@@ -10006,11 +10024,11 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       const totalMinutes = Math.round(normalized * 60);
       const hour = Math.floor(totalMinutes / 60);
       const mins = totalMinutes % 60;
-      const period = hour >= 12 ? "PM" : "AM";
+      const period = hour >= 12 ? "pm" : "am";
       const hour12 = hour % 12 === 0 ? 12 : hour % 12;
       return `${hour12}:${mins.toString().padStart(2, "0")} ${period}`;
     };
-    return `${fmt(startH)} - ${fmt(endH)}`;
+    return `${fmt(startH)} – ${fmt(endH)}`;
   }
 
   // Infer category from mission item properties (phase, topic, discipline_type, priority)
@@ -10358,14 +10376,14 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       if (state.done && state.gold) cls += " mission-gold-ontime";
       const goldData = state.gold ? " data-gold=\"1\"" : " data-gold=\"0\"";
       const badge = `<span class="mission-time-badge"${timeId}>${this.formatTimeWindow(state.win)}</span>`;
-      const labelledBy = idx < 7 ? `${taskIds[idx]} ${timeIds[idx]}` : "";
-      const ariaLabel = labelledBy ? ` aria-labelledby="${labelledBy}"` : ` aria-label="${this.escapeHtml(item.label || item.topic)} ${this.formatTimeWindow(state.win)}"`;
+      const rowLabelText = this.escapeHtml(`Mark done: ${item.label || item.topic} (${this.formatTimeWindow(state.win)})`);
+      const startBtnTitle = state.expired ? "Log late session for this task" : "Start Daily Mission timer";
       const startBtnHtml = state.done
         ? ""
-        : `<button class="mission-start-btn" type="button" title="Start Daily Mission timer" aria-label="Start ${this.escapeHtml(item.label || item.topic)}"><i class="fas fa-play"></i></button>`;
-      return `<div class="${cls}" data-win-start="${state.startH}" data-win-end="${state.endH}" data-check-id="${this.escapeHtml(checkId)}"${goldData}${ariaLabel}>` +
+        : `<button class="mission-start-btn" type="button" title="${startBtnTitle}" aria-label="${state.expired ? "Log late session: " : "Start "}${this.escapeHtml(item.label || item.topic)}"><i class="fas fa-play" aria-hidden="true"></i></button>`;
+      return `<div class="${cls}" data-win-start="${state.startH}" data-win-end="${state.endH}" data-check-id="${this.escapeHtml(checkId)}"${goldData}>` +
         `<div class="mission-copy">${badge}<span class="mission-title"${labelId}>${idx + 1}. ${this.escapeHtml(item.label || item.topic)}</span></div>` +
-        `<div class="mission-row-actions">${startBtnHtml}<input class="mission-check" type="checkbox" data-mission-check-id="${this.escapeHtml(checkId)}" ${state.done ? "checked" : ""} /></div>` +
+        `<div class="mission-row-actions">${startBtnHtml}<input class="mission-check" type="checkbox" data-mission-check-id="${this.escapeHtml(checkId)}" aria-label="${rowLabelText}" ${state.done ? "checked" : ""} /></div>` +
         `</div>`;
     };
 
@@ -11871,9 +11889,20 @@ class GraphManager {
           resize: { animation: { duration: 420, easing: "easeOutQuart" } },
         },
         plugins: {
-          legend: { display: false },
+          legend: {
+            display: true,
+            position: "top",
+            align: "end",
+            labels: {
+              color: "#d4d4d8",
+              boxWidth: 12,
+              boxHeight: 8,
+              usePointStyle: true,
+              font: { family: "Inter, system-ui, sans-serif", size: 12 },
+            },
+          },
           tooltip: {
-            displayColors: false,
+            displayColors: true,
             mode: "nearest",
             intersect: false,
             callbacks: {
@@ -11885,15 +11914,25 @@ class GraphManager {
         scales: {
           x: {
             ticks: {
+              color: "#a1a1aa",
               autoSkip: true,
               maxTicksLimit: 8,
               maxRotation: 0,
               minRotation: 0,
+              font: { family: "Inter, system-ui, sans-serif", size: 12 },
             },
+            grid: { color: "rgba(255, 255, 255, 0.05)" },
+            title: { display: true, text: "Date", color: "#8a8a93", font: { size: 12 } },
           },
           y: {
             beginAtZero: true,
-            ticks: { callback: (v) => this.formatHoursForTooltip(v) },
+            ticks: {
+              color: "#a1a1aa",
+              callback: (v) => this.formatHoursForTooltip(v),
+              font: { family: "Inter, system-ui, sans-serif", size: 12 },
+            },
+            grid: { color: "rgba(255, 255, 255, 0.06)" },
+            title: { display: true, text: "Duration", color: "#8a8a93", font: { size: 12 } },
           },
         },
         interaction: { mode: "nearest", intersect: false, axis: "x" },
@@ -12344,6 +12383,14 @@ class GraphManager {
     this.animateFilteredTotal(fromMinutes, toMinutes, displayMode);
     this.updateGraphKpis();
     this.renderGithubHeatmap();
+    const chartLive = document.getElementById("chart-live-status");
+    if (chartLive) {
+      const rangeSel = this.app.elements["prod-range"];
+      const filterSel = this.app.elements["prod-filter"];
+      const rangeLabel = rangeSel?.options?.[rangeSel.selectedIndex]?.text || prodRange;
+      const filterLabel = filterSel?.options?.[filterSel.selectedIndex]?.text || filter;
+      chartLive.textContent = `Updated chart: ${rangeLabel}, ${filterLabel}, ${this.formatSummaryMinutes(toMinutes, displayMode)}.`;
+    }
     setTimeout(() => {
       if (prodContainer)
         prodContainer.classList.remove("filter-updating");
@@ -14556,7 +14603,7 @@ class MasterMessageManager {
         const esc = (s) => this.app.studyPlanTracker?._esc?.(s) ?? String(s ?? "");
         actionBar.innerHTML =
           `<span class="master-msg-action-text">Plan next: <strong>${esc(next.topic)}</strong></span>` +
-          `<button class="btn btn-primary sp-mini-btn" type="button" id="master-msg-start-next-btn" title="Start Excel Study Plan item"><i class="fas fa-play"></i> Start Plan</button>`;
+          `<button class="btn btn-primary master-start-plan-btn" type="button" id="master-msg-start-next-btn" title="Start Excel Study Plan item"><i class="fas fa-play" aria-hidden="true"></i> Start Plan</button>`;
         actionBar.style.display = "flex";
         document.getElementById("master-msg-start-next-btn")?.addEventListener("click", () => {
           this.app.studyPlanTracker?.startTimerForItem?.(next.id);
@@ -15317,7 +15364,7 @@ class StudyPlanTracker {
               `<td class="sp-num">${it.inPlan ? it.studyHrs.toFixed(1) : "—"}</td>` +
               `<td class="sp-num">${it.inPlan ? this._esc(this._fmtShortDate(it.plannedDate)) : "Skipped"}</td>` +
               `<td><button class="sp-status-btn" type="button" data-sp-cycle="${this._esc(it.id)}" data-status="${this._esc(it.status)}">${this._esc(it.status)}</button></td>` +
-              `<td><input class="sp-note-input" type="text" value="${this._esc(it.notes || "")}" data-sp-note="${this._esc(it.id)}" placeholder="Add note..." /></td>` +
+              `<td><input class="sp-note-input" type="text" value="${this._esc(it.notes || "")}" data-sp-note="${this._esc(it.id)}" aria-label="${this._esc(`Notes for ${it.topic || it.lecture || it.id}`)}" placeholder="Add note..." /></td>` +
               `<td><div style="display:inline-flex;gap:4px;">` +
               `<button class="btn sp-mini-btn" type="button" data-sp-start="${this._esc(it.id)}" title="Start timer"><i class="fas fa-play"></i></button>` +
               `<button class="btn sp-mini-btn" type="button" data-sp-toggle-plan="${this._esc(it.id)}" title="${it.inPlan ? "Exclude from plan" : "Include in plan"}"><i class="fas ${it.inPlan ? "fa-eye" : "fa-eye-slash"}"></i></button>` +
@@ -15651,7 +15698,9 @@ class ClosedLoopEngine {
     if (!textEl || !pill) return;
     const rem = this.getRemainingReserves();
     const todayUsed = this.isDateReserved(this.app.getDateString());
-    textEl.textContent = todayUsed ? `Reserved · ${rem}/${ClosedLoopEngine.MAX_MONTHLY_RESERVES}` : `${rem}/${ClosedLoopEngine.MAX_MONTHLY_RESERVES}`;
+    textEl.textContent = todayUsed
+      ? `Reserved · ${rem}/${ClosedLoopEngine.MAX_MONTHLY_RESERVES}`
+      : `${rem}/${ClosedLoopEngine.MAX_MONTHLY_RESERVES} Reserves`;
     pill.classList.toggle("is-reserved", todayUsed);
     pill.classList.toggle("is-empty", rem === 0);
   }
@@ -15897,7 +15946,7 @@ class ClosedLoopEngine {
           `</div>` +
           `<div class="cl-rule-if"><strong>IF:</strong> ${this._esc(r.ifText)}</div>` +
           `<label class="cl-rule-then-wrap"><span><strong>THEN:</strong></span>` +
-            `<input type="text" class="cl-input" data-cl-rule-then="${this._esc(r.id)}" maxlength="240" value="${this._esc(r.thenText)}" />` +
+            `<input type="text" class="cl-input" data-cl-rule-then="${this._esc(r.id)}" aria-label="${this._esc(`THEN action when ${r.label}`)}" maxlength="240" value="${this._esc(r.thenText)}" />` +
           `</label>` +
         `</div>`
       ).join("");
@@ -16056,9 +16105,78 @@ class ClosedLoopEngine {
 }
 
 window.app = new DisciplineTracker();
-document.addEventListener("DOMContentLoaded", () =>
-  window.app.initialize(),
-);
+document.addEventListener("DOMContentLoaded", () => {
+  window.app.initialize();
+  // Accessible modal manager: inert background, focus-into-dialog, Escape close, Tab trap, return focus
+  const appRoot = document.getElementById("app-container");
+  const getOpenModals = () =>
+    [...document.querySelectorAll(".modal-overlay")].filter(
+      (m) => m.style.display === "flex" || m.style.display === "block" || m.classList.contains("open"),
+    );
+  const lastTriggerByModal = new WeakMap();
+  const focusablesIn = (root) =>
+    [...root.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => el.offsetParent !== null);
+  const closeModalOverlay = (modal) => {
+    const closeBtn = modal.querySelector('[aria-label="Close modal"], .modal-footer .btn-primary');
+    if (closeBtn) closeBtn.click();
+    else modal.style.display = "none";
+  };
+  const syncModalState = () => {
+    const openModals = getOpenModals();
+    if (appRoot) appRoot.inert = openModals.length > 0;
+  };
+  const observer = new MutationObserver((mutations) => {
+    mutations.forEach((mut) => {
+      const modal = mut.target;
+      if (!modal.classList?.contains("modal-overlay")) return;
+      const isNowOpen = modal.style.display === "flex" || modal.style.display === "block" || modal.classList.contains("open");
+      if (isNowOpen) {
+        if (!lastTriggerByModal.has(modal) && document.activeElement && !modal.contains(document.activeElement)) {
+          lastTriggerByModal.set(modal, document.activeElement);
+        }
+        setTimeout(() => {
+          if (!modal.contains(document.activeElement)) {
+            focusablesIn(modal)[0]?.focus?.();
+          }
+        }, 0);
+      } else if (lastTriggerByModal.has(modal)) {
+        const trigger = lastTriggerByModal.get(modal);
+        lastTriggerByModal.delete(modal);
+        setTimeout(() => {
+          if (trigger && document.contains(trigger)) trigger.focus?.();
+        }, 0);
+      }
+    });
+    syncModalState();
+  });
+  document.querySelectorAll(".modal-overlay").forEach((m) => {
+    observer.observe(m, { attributes: true, attributeFilter: ["style", "class"] });
+  });
+  document.addEventListener("keydown", (e) => {
+    const openModals = getOpenModals();
+    if (!openModals.length) return;
+    const top = openModals[openModals.length - 1];
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeModalOverlay(top);
+      return;
+    }
+    if (e.key === "Tab") {
+      const items = focusablesIn(top);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+});
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && window.app.taskManager) {
     window.app.taskManager.updateStats();
