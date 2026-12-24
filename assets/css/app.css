@@ -6664,12 +6664,6 @@ textarea,
   font-variant-numeric: tabular-nums;
 }
 
-/* #3: Single vertical column for chronological Daily Mission scanning */
-.daily-mission-section .mission-phase-items {
-  grid-template-columns: 1fr !important;
-  gap: 0.5rem !important;
-}
-
 /* #4, #7, #8, #20, #21, #22: Clear state signifiers without noisy strikethrough */
 .mission-time-badge {
   cursor: default;
