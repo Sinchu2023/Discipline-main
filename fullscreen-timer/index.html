@@ -85,7 +85,7 @@
         height: 8px;
         border-radius: 50%;
         background: currentColor;
-        animation: pulse 4.8s ease-in-out infinite;
+        animation: pulse 7s ease-in-out infinite;
       }
       .status-badge.paused .pulse,
       .status-badge.stopped .pulse {
@@ -143,18 +143,21 @@
       }
       @keyframes timerCalmBreathe {
         0%, 100% {
-          opacity: 0.98;
-          text-shadow: 0 0 42px rgba(255, 255, 255, 0.12);
+          opacity: 1;
+          text-shadow: 0 0 36px rgba(255, 255, 255, 0.1);
+          transform: scale(1);
         }
         50% {
-          opacity: 0.88;
-          text-shadow: 0 0 78px rgba(255, 255, 255, 0.22);
+          opacity: 0.78;
+          text-shadow: 0 0 90px rgba(255, 255, 255, 0.28);
+          transform: scale(0.992);
         }
       }
       .timer-display.running {
         color: var(--fg);
         opacity: 1;
-        animation: timerCalmBreathe 6.5s ease-in-out infinite;
+        animation: timerCalmBreathe 10s ease-in-out infinite;
+        will-change: opacity, transform;
       }
       .timer-display.paused {
         opacity: 0.72;

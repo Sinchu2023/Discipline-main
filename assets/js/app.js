@@ -12520,20 +12520,20 @@ class GraphManager {
   formatCompactBattleDate(dateStr) {
     const [year, month, day] = String(dateStr).split("-").map(Number);
     const months = [
-      "jan",
-      "feb",
-      "mar",
-      "apr",
-      "may",
-      "jun",
-      "jul",
-      "aug",
-      "sep",
-      "oct",
-      "nov",
-      "dec",
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec",
     ];
-    return `${day}${months[(month || 1) - 1] || "jan"}${String(year || "").slice(-2)}`;
+    return `${day} ${months[(month || 1) - 1] || "Jan"} ${year || ""}`.trim();
   }
 
   getHabitSpiralMonthKey(date = new Date()) {
@@ -13398,17 +13398,63 @@ class GraphManager {
     grid.className = "github-heatmap-grid";
     grid.style.gridTemplateColumns = `repeat(${totalWeeks}, var(--heatmap-cell))`;
 
+    // Shared instant dark hover tooltip (replaces slow native browser title delay)
+    let tooltipEl = document.getElementById("heatmap-hover-tooltip");
+    if (!tooltipEl) {
+      tooltipEl = document.createElement("div");
+      tooltipEl.id = "heatmap-hover-tooltip";
+      tooltipEl.className = "heatmap-tooltip";
+      tooltipEl.setAttribute("role", "tooltip");
+      document.body.appendChild(tooltipEl);
+    }
+    const hideTooltip = () => { tooltipEl.classList.remove("is-visible"); };
+    const showTooltip = (e, htmlContent) => {
+      tooltipEl.innerHTML = htmlContent;
+      tooltipEl.classList.add("is-visible");
+      const pad = 12;
+      const x = Math.min(window.innerWidth - tooltipEl.offsetWidth - pad, e.clientX + 14);
+      const y = Math.max(pad, e.clientY - tooltipEl.offsetHeight - 12);
+      tooltipEl.style.left = `${Math.max(pad, x)}px`;
+      tooltipEl.style.top = `${y}px`;
+    };
+    const jumpToDate = (dateStr) => {
+      if (!dateStr) return;
+      hideTooltip();
+      this.app.setSelectedTaskDate?.(dateStr);
+      const picker = this.app.elements?.["tasks-date-picker"] || document.getElementById("tasks-date-picker");
+      if (picker) picker.value = dateStr;
+      this.app.taskManager?.syncTaskDateControls?.();
+      this.app.taskManager?.renderTasks?.();
+      const target = document.getElementById("tasks-list");
+      target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    };
+
+    let yearTotalMins = 0;
+    let yearWins = 0;
+    let yearLogged = 0;
+    let yearGold = 0;
+    let yearReserved = 0;
+
     days.forEach((day, index) => {
       const dayDate = this.app.parseDateKey(day.dateStr);
       const week = Math.floor((firstDayOffset + index) / 7);
       const row = dayDate ? dayDate.getDay() : ((firstDayOffset + index) % 7);
-      const cell = document.createElement("div");
+      const isReserved = !!this.app.closedLoopEngine?.isDateReserved?.(day.dateStr);
+      const cell = document.createElement("button");
+      cell.type = "button";
       cell.className = "github-cell";
       cell.style.gridColumn = String(week + 1);
       cell.style.gridRow = String(row + 1);
 
+      yearTotalMins += Number(day.productive) || 0;
+      if (day.state === "win") { yearWins++; yearLogged++; }
+      else if (day.state === "loss") { yearLogged++; }
+      if (day.timetableGold) yearGold++;
+      if (isReserved) yearReserved++;
+
       const isToday = day.dateStr === todayDate;
-      cell.dataset.state = isToday ? "today" : day.state;
+      cell.dataset.state = isToday ? "today" : isReserved ? "reserved" : day.state;
+      if (isReserved) cell.dataset.reserved = "1";
       if (day.nearGoalTier) {
         cell.dataset.near = day.nearGoalTier;
       }
@@ -13431,11 +13477,13 @@ class GraphManager {
       // Golden day overrides: whole timetable completed on-time -> gold cell
       if (!isToday) {
         if (day.timetableGold) {
-          // Full golden day - override green with rich amber/gold
           cell.style.backgroundColor = '#c8860a';
           cell.style.borderColor = 'rgba(255, 210, 60, 0.80)';
           cell.style.boxShadow = '0 0 7px rgba(212, 160, 23, 0.85), 0 0 2px rgba(255, 220, 80, 0.6)';
           cell.dataset.gold = '1';
+        } else if (isReserved) {
+          cell.style.backgroundColor = 'rgba(251, 191, 36, 0.14)';
+          cell.style.borderColor = 'rgba(251, 191, 36, 0.55)';
         } else {
           const cs = heatmapCellStyle(day.productive, day.hasData, maxProductiveMinutes);
           cell.style.backgroundColor = cs.bg;
@@ -13447,31 +13495,78 @@ class GraphManager {
       }
 
       const dateLabel = this.formatCompactBattleDate(day.dateStr);
-      const statusLabel =
-        day.state === 'neutral' ? 'No activity' : day.state === 'win' ? 'Win' : 'Loss';
+      const statusLabel = isReserved
+        ? "Emergency Reserve"
+        : day.state === "neutral"
+          ? "No activity"
+          : day.state === "win"
+            ? "Win"
+            : "Loss";
       const productiveLabel =
-        day.productive > 0 ? ` - ${this.app.formatDuration(day.productive)} productive` : "";
-      const goldLabel = day.timetableGold ? " 🏆 Perfect Timetable Day!" : "";
-      cell.title = `${statusLabel} on ${dateLabel}${productiveLabel}${goldLabel}`;
+        day.productive > 0 ? this.app.formatDuration(day.productive) : "0h 00m";
+      const goldLabel = day.timetableGold ? " · 🏆 Perfect Day" : "";
+      const safeStatus = this.app.escapeHtml ? this.app.escapeHtml(statusLabel) : statusLabel;
+      const ariaText = `${dateLabel}: ${statusLabel}${day.productive > 0 ? `, ${productiveLabel} productive` : ""}${day.timetableGold ? ", Perfect Timetable Day" : ""}`;
+      cell.setAttribute("aria-label", ariaText);
+
+      const tipHtml =
+        `<div class="hm-tip-date">${dateLabel}</div>` +
+        `<div class="hm-tip-row"><span>${safeStatus}${goldLabel}</span><strong>${productiveLabel}</strong></div>` +
+        `<div class="hm-tip-hint">Click to view activities</div>`;
+      cell.addEventListener("mouseenter", (e) => showTooltip(e, tipHtml));
+      cell.addEventListener("mousemove", (e) => showTooltip(e, tipHtml));
+      cell.addEventListener("mouseleave", hideTooltip);
+      cell.addEventListener("blur", hideTooltip);
+      cell.addEventListener("click", () => jumpToDate(day.dateStr));
       grid.appendChild(cell);
     });
 
     inner.append(monthsRow, grid);
     wrapper.appendChild(inner);
 
-    // ── Highest Productive Day label ──────────────────────────────────────────
+    // ── Year Stats Strip + Best Day (click to jump) + Inline Legend ───────────
+    const winPct = yearLogged > 0 ? Math.round((yearWins / yearLogged) * 100) : 0;
+    const footer = document.createElement("div");
+    footer.className = "heatmap-footer-bar";
+
+    const statsStrip = document.createElement("div");
+    statsStrip.className = "heatmap-stats-strip";
+    statsStrip.innerHTML =
+      `<span class="hm-stat"><strong>${this.app.formatDuration(yearTotalMins)}</strong> total</span>` +
+      `<span class="hm-stat"><strong>${yearWins}W / ${Math.max(0, yearLogged - yearWins)}L</strong> (${winPct}%)</span>` +
+      `<span class="hm-stat">Streak <strong>${currentStreak}d</strong> · Best <strong>${bestStreak}d</strong></span>` +
+      (yearGold > 0 ? `<span class="hm-stat is-gold">🏆 <strong>${yearGold}</strong> Gold</span>` : "") +
+      (yearReserved > 0 ? `<span class="hm-stat is-reserve">🛡 <strong>${yearReserved}</strong> Reserve</span>` : "");
+    footer.appendChild(statsStrip);
+
+    const legend = document.createElement("div");
+    legend.className = "heatmap-legend";
+    legend.setAttribute("aria-label", "Heatmap color legend");
+    legend.innerHTML =
+      `<span class="hm-leg-item"><span class="hm-swatch is-loss"></span>Loss</span>` +
+      `<span class="hm-leg-item">Less <span class="hm-swatch is-l1"></span><span class="hm-swatch is-l2"></span><span class="hm-swatch is-l3"></span> More</span>` +
+      `<span class="hm-leg-item"><span class="hm-swatch is-gold"></span>Gold</span>` +
+      `<span class="hm-leg-item"><span class="hm-swatch is-reserve"></span>Reserve</span>` +
+      `<span class="hm-leg-item"><span class="hm-swatch is-today"></span>Today</span>`;
+    footer.appendChild(legend);
+    wrapper.appendChild(footer);
+
     if (maxProductiveMinutes > 0) {
       const bestDay = days.reduce((best, day) =>
         day.productive > (best ? best.productive : -1) ? day : best, null);
       if (bestDay) {
         const bestDateLabel = this.formatCompactBattleDate(bestDay.dateStr);
         const bestTimeLabel = this.app.formatDuration(bestDay.productive);
-        const bestBar = document.createElement("div");
-        bestBar.className = "heatmap-best-day-bar";
+        const bestBar = document.createElement("button");
+        bestBar.type = "button";
+        bestBar.className = "heatmap-best-day-bar is-clickable";
+        bestBar.title = `Jump to ${bestDateLabel} in Activities`;
         bestBar.innerHTML =
-          `<span class="heatmap-best-day-icon">🏆</span>` +
+          `<span class="heatmap-best-day-icon" aria-hidden="true">🏆</span>` +
           `<span class="heatmap-best-day-text">Highest productive day: ` +
-          `<strong>${bestDateLabel}</strong> &ndash; ${bestTimeLabel}</span>`;
+          `<strong>${bestDateLabel}</strong> &ndash; ${bestTimeLabel}</span>` +
+          `<span class="hm-jump-hint">View &rarr;</span>`;
+        bestBar.addEventListener("click", () => jumpToDate(bestDay.dateStr));
         wrapper.appendChild(bestBar);
       }
     }
