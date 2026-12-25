@@ -6789,3 +6789,39 @@ textarea,
     padding: 5px 10px !important;
   }
 }
+
+/* Larger calm count-up stopwatch & slower visual animations (real clock unchanged) */
+@keyframes calmStopwatchBreathe {
+  0%, 100% {
+    opacity: 1;
+    text-shadow: 0 0 28px rgba(255, 255, 255, 0.08);
+  }
+  50% {
+    opacity: 0.9;
+    text-shadow: 0 0 54px rgba(255, 255, 255, 0.16);
+  }
+}
+.stopwatch-display,
+#stopwatch {
+  font-size: clamp(3.6rem, 8.5vw, 5.4rem) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.05 !important;
+  animation: calmStopwatchBreathe 6.5s ease-in-out infinite;
+  transition: opacity 1s cubic-bezier(0.22, 1, 0.36, 1), text-shadow 1.2s ease;
+}
+.active-task-pulse-dot {
+  animation-duration: 4.8s !important;
+  animation-timing-function: ease-in-out !important;
+}
+.shadow-goal-item.mission-active-now .mission-title::before {
+  animation-duration: 4.2s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stopwatch-display,
+  #stopwatch,
+  .active-task-pulse-dot,
+  .shadow-goal-item.mission-active-now .mission-title::before {
+    animation: none !important;
+  }
+}
