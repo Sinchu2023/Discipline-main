@@ -6845,6 +6845,26 @@ button.github-cell {
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.hm-trophy-icon {
+  font-size: 7.5px;
+  line-height: 1;
+  pointer-events: none;
+}
+.hm-trophy-icon.is-rank-1,
+.hm-leg-trophy.is-rank-1 {
+  color: #fbbf24;
+}
+.hm-trophy-icon.is-rank-2,
+.hm-leg-trophy.is-rank-2 {
+  color: #d4d4d8;
+}
+.hm-leg-trophy {
+  font-size: 9px;
 }
 button.github-cell:hover {
   transform: scale(1.22);
@@ -6900,9 +6920,9 @@ button.github-cell:hover {
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .hm-swatch.is-loss { background: rgba(239, 68, 68, 0.35); border-color: rgba(239, 68, 68, 0.6); }
-.hm-swatch.is-l1 { background: rgba(16, 185, 129, 0.32); }
-.hm-swatch.is-l2 { background: rgba(16, 185, 129, 0.62); }
-.hm-swatch.is-l3 { background: #10b981; }
+.hm-swatch.is-l1 { background: hsl(148, 52%, 14%); border-color: rgba(255, 255, 255, 0.1); }
+.hm-swatch.is-l2 { background: hsl(148, 62%, 22%); border-color: rgba(255, 255, 255, 0.14); }
+.hm-swatch.is-l3 { background: hsl(148, 72%, 29%); border-color: rgba(255, 255, 255, 0.2); }
 .hm-swatch.is-gold { background: #c8860a; border-color: rgba(255, 210, 60, 0.8); }
 .hm-swatch.is-reserve { background: rgba(251, 191, 36, 0.16); border-color: rgba(251, 191, 36, 0.55); }
 .hm-swatch.is-today { background: #2359c4; border: 1px solid rgba(116, 173, 255, 0.9); }

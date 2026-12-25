@@ -13323,22 +13323,18 @@ class GraphManager {
       const maxQuantised = Math.max(quantised, Math.round(maxMin / bucketMin) * bucketMin);
       const ratio = maxQuantised > 0 ? Math.min(1, quantised / maxQuantised) : 1;
 
-      // Green channel: interpolate between a very pale green (low) and a rich
-      // deep green (high) using HSL so the gradient feels natural.
-      // hue stays at 141°, saturation 70–100%, lightness 14–44%.
-      const hue = 141;
-      const saturation = Math.round(70 + ratio * 30);        // 70 → 100
-      const lightness  = Math.round(14 + ratio * 30);        // 14 → 44
+      // Calm, rich emerald green (capped below neon light-green so top trophy days stand out)
+      const hue = 148;
+      const saturation = Math.round(52 + ratio * 20);        // 52 → 72
+      const lightness  = Math.round(14 + ratio * 15);        // 14 → 29
 
-      // Glow intensity also scales with ratio so peak days visibly glow.
-      const glowAlpha  = (0.12 + ratio * 0.52).toFixed(3);  // 0.12 → 0.64
-      const glowSpread = Math.round(1 + ratio * 5);          // 1px → 6px
-      const glowColor  = `hsla(${hue}, 90%, 55%, ${glowAlpha})`;
+      const glowAlpha  = (0.06 + ratio * 0.16).toFixed(3);
+      const glowColor  = `hsla(${hue}, 70%, 42%, ${glowAlpha})`;
 
       return {
         bg: `hsl(${hue}, ${saturation}%, ${lightness}%)`,
-        border: `rgba(255, 255, 255, ${(0.08 + ratio * 0.22).toFixed(3)})`,
-        glow: `0 0 ${glowSpread}px ${glowColor}`,
+        border: `rgba(255, 255, 255, ${(0.07 + ratio * 0.13).toFixed(3)})`,
+        glow: `0 0 2px ${glowColor}`,
       };
     }
     // ─────────────────────────────────────────────────────────────────────────
@@ -13443,16 +13439,28 @@ class GraphManager {
     let yearGold = 0;
     let yearReserved = 0;
 
+    // Identify ONLY #1 highest and #2 second-highest productive days for small trophy icons
+    const rankedProductive = days
+      .filter((d) => (Number(d.productive) || 0) > 0)
+      .sort((a, b) => (Number(b.productive) || 0) - (Number(a.productive) || 0));
+    const rank1Date = rankedProductive[0]?.dateStr || null;
+    const rank2Date = rankedProductive[1]?.dateStr || null;
+
     days.forEach((day, index) => {
       const dayDate = this.app.parseDateKey(day.dateStr);
       const week = Math.floor((firstDayOffset + index) / 7);
       const row = dayDate ? dayDate.getDay() : ((firstDayOffset + index) % 7);
       const isReserved = !!this.app.closedLoopEngine?.isDateReserved?.(day.dateStr);
+      const rank = day.dateStr === rank1Date ? 1 : day.dateStr === rank2Date ? 2 : 0;
       const cell = document.createElement("button");
       cell.type = "button";
       cell.className = "github-cell";
       cell.style.gridColumn = String(week + 1);
       cell.style.gridRow = String(row + 1);
+      if (rank === 1 || rank === 2) {
+        cell.dataset.rank = String(rank);
+        cell.innerHTML = `<i class="fas fa-trophy hm-trophy-icon is-rank-${rank}" aria-hidden="true"></i>`;
+      }
 
       yearTotalMins += Number(day.productive) || 0;
       if (day.state === "win") { yearWins++; yearLogged++; }
@@ -13484,7 +13492,15 @@ class GraphManager {
       // Apply continuous color - skip for today (CSS handles that)
       // Golden day overrides: whole timetable completed on-time -> gold cell
       if (!isToday) {
-        if (day.timetableGold) {
+        if (rank === 1) {
+          cell.style.backgroundColor = 'rgba(251, 191, 36, 0.16)';
+          cell.style.borderColor = 'rgba(251, 191, 36, 0.85)';
+          cell.style.boxShadow = '0 0 6px rgba(251, 191, 36, 0.35)';
+        } else if (rank === 2) {
+          cell.style.backgroundColor = 'rgba(212, 212, 216, 0.14)';
+          cell.style.borderColor = 'rgba(212, 212, 216, 0.72)';
+          cell.style.boxShadow = '0 0 5px rgba(212, 212, 216, 0.25)';
+        } else if (day.timetableGold) {
           cell.style.backgroundColor = '#c8860a';
           cell.style.borderColor = 'rgba(255, 210, 60, 0.80)';
           cell.style.boxShadow = '0 0 7px rgba(212, 160, 23, 0.85), 0 0 2px rgba(255, 220, 80, 0.6)';
@@ -13513,13 +13529,14 @@ class GraphManager {
       const productiveLabel =
         day.productive > 0 ? this.app.formatDuration(day.productive) : "0h 00m";
       const goldLabel = day.timetableGold ? " · 🏆 Perfect Day" : "";
+      const rankLabel = rank === 1 ? " · #1 Highest Day" : rank === 2 ? " · #2 Second Highest" : "";
       const safeStatus = this.app.escapeHtml ? this.app.escapeHtml(statusLabel) : statusLabel;
-      const ariaText = `${dateLabel}: ${statusLabel}${day.productive > 0 ? `, ${productiveLabel} productive` : ""}${day.timetableGold ? ", Perfect Timetable Day" : ""}`;
+      const ariaText = `${dateLabel}: ${statusLabel}${day.productive > 0 ? `, ${productiveLabel} productive` : ""}${rank === 1 ? ", Highest productive day" : rank === 2 ? ", Second highest productive day" : ""}${day.timetableGold ? ", Perfect Timetable Day" : ""}`;
       cell.setAttribute("aria-label", ariaText);
 
       const tipHtml =
         `<div class="hm-tip-date">${dateLabel}</div>` +
-        `<div class="hm-tip-row"><span>${safeStatus}${goldLabel}</span><strong>${productiveLabel}</strong></div>` +
+        `<div class="hm-tip-row"><span>${safeStatus}${rankLabel}${goldLabel}</span><strong>${productiveLabel}</strong></div>` +
         `<div class="hm-tip-hint">Click to view activities</div>`;
       cell.addEventListener("mouseenter", (e) => showTooltip(e, tipHtml));
       cell.addEventListener("mousemove", (e) => showTooltip(e, tipHtml));
@@ -13553,6 +13570,8 @@ class GraphManager {
     legend.innerHTML =
       `<span class="hm-leg-item"><span class="hm-swatch is-loss"></span>Loss</span>` +
       `<span class="hm-leg-item">Less <span class="hm-swatch is-l1"></span><span class="hm-swatch is-l2"></span><span class="hm-swatch is-l3"></span> More</span>` +
+      `<span class="hm-leg-item"><i class="fas fa-trophy hm-leg-trophy is-rank-1" aria-hidden="true"></i>#1</span>` +
+      `<span class="hm-leg-item"><i class="fas fa-trophy hm-leg-trophy is-rank-2" aria-hidden="true"></i>#2</span>` +
       `<span class="hm-leg-item"><span class="hm-swatch is-gold"></span>Gold</span>` +
       `<span class="hm-leg-item"><span class="hm-swatch is-reserve"></span>Reserve</span>` +
       `<span class="hm-leg-item"><span class="hm-swatch is-today"></span>Today</span>`;
