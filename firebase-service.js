@@ -42,10 +42,15 @@ const firebaseConfig = {
   appId: "1:382793676796:web:1a2f749697bf6cb68fe479",
 };
 
+let _cachedServices = null;
+let _persistenceAttempted = false;
+
 /**
  * Initialize Firebase services once and expose a uniform API.
  */
 export function initializeFirebaseServices() {
+  if (_cachedServices) return _cachedServices;
+
   const hasConfig = !Object.values(firebaseConfig).some((v) =>
     String(v).startsWith("REPLACE_WITH_"),
   );
@@ -60,16 +65,24 @@ export function initializeFirebaseServices() {
   const auth = getAuth(app);
   const db = getFirestore(app);
 
-  // Enable offline persistence
-  enableIndexedDbPersistence(db).catch((err) => {
-    if (err.code === "failed-precondition") {
-      console.warn("Multiple tabs open, persistence can only be enabled in one tab at a a time.");
-    } else if (err.code === "unimplemented") {
-      console.warn("The current browser does not support all of the features required to enable persistence.");
+  // Enable offline persistence only once and guard synchronous throws
+  // (e.g. if Firestore has already been started in this tab).
+  if (!_persistenceAttempted) {
+    _persistenceAttempted = true;
+    try {
+      enableIndexedDbPersistence(db).catch((err) => {
+        if (err?.code === "failed-precondition") {
+          console.warn("Multiple tabs open, persistence can only be enabled in one tab at a time.");
+        } else if (err?.code === "unimplemented") {
+          console.warn("The current browser does not support all of the features required to enable persistence.");
+        }
+      });
+    } catch (err) {
+      console.warn("Persistence skipped:", err?.message || err);
     }
-  });
+  }
 
-  return {
+  _cachedServices = {
     app,
     auth,
     db,
@@ -92,6 +105,7 @@ export function initializeFirebaseServices() {
     onSnapshot,
     enableIndexedDbPersistence
   };
+  return _cachedServices;
 }
 
 /**
