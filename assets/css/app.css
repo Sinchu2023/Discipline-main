@@ -6769,3 +6769,23 @@ textarea,
 .cl-section {
   border-radius: var(--ux-radius-md) !important;
 }
+
+/* Larger, high-visibility current clock */
+#current-time {
+  font-size: 1.15rem !important;
+  font-weight: 700 !important;
+  color: #f4f4f6 !important;
+  background: #0c0c10 !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  padding: 6px 12px !important;
+  border-radius: var(--ux-radius-sm) !important;
+  letter-spacing: 0.03em;
+  line-height: 1.15 !important;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  #current-time {
+    font-size: 1rem !important;
+    padding: 5px 10px !important;
+  }
+}
