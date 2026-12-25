@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Fullscreen Timer - Discipline Tracker Pro</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' x='8' font-size='48'%3E%E2%8F%B1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;600&display=swap" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <style>
       * {
@@ -44,7 +47,7 @@
       }
       .timer-container {
         width: 100%;
-        max-width: 600px;
+        max-width: 1120px;
         text-align: center;
       }
       .status-badge {
@@ -94,7 +97,8 @@
         50% { opacity: 0.4; transform: scale(0.8); }
       }
       .task-info {
-        margin-bottom: 24px;
+        max-width: 600px;
+        margin: 0 auto 24px;
         padding: 16px;
         background: var(--bg-elevated);
         border: 1px solid var(--card-border);
@@ -123,17 +127,28 @@
         color: var(--fg-muted);
       }
       .timer-display {
-        font-family: 'SF Mono', 'Fira Code', 'Monospace', monospace;
-        font-size: clamp(4rem, 15vw, 8rem);
-        font-weight: 300;
-        letter-spacing: -0.02em;
-        line-height: 1;
-        margin: 24px 0;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: clamp(5rem, 19vw, 13.5rem);
+        font-weight: 200;
+        font-variant-numeric: tabular-nums;
+        font-feature-settings: "tnum" 1;
+        letter-spacing: -0.045em;
+        line-height: 0.95;
+        margin: 28px 0 36px;
         color: var(--fg);
-        transition: color 0.3s ease;
+        opacity: 0.6;
+        transition: opacity 0.3s ease, text-shadow 0.4s ease;
+        user-select: none;
+        white-space: nowrap;
       }
       .timer-display.running {
         color: var(--fg);
+        opacity: 1;
+        text-shadow: 0 0 56px rgba(255, 255, 255, 0.14);
+      }
+      .timer-display.paused {
+        opacity: 0.72;
+        text-shadow: none;
       }
       .controls {
         display: flex;
@@ -282,7 +297,8 @@
       }
       @media (max-width: 480px) {
         .timer-display {
-          font-size: 3.5rem;
+          font-size: clamp(3.6rem, 18vw, 4.8rem);
+          letter-spacing: -0.03em;
         }
         .btn {
           min-width: 120px;
@@ -293,16 +309,44 @@
           gap: 4px;
         }
       }
+      /* Auth required overlay */
+      .auth-required-overlay {
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.95);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 20px;
+        text-align: center;
+      }
+      .auth-required-overlay.hidden { display: none; }
+      .auth-required-overlay .icon { font-size: 4rem; margin-bottom: 1rem; opacity: 0.5; }
+      .auth-required-overlay h2 { margin-bottom: 0.5rem; }
+      .auth-required-overlay p { color: var(--fg-muted); margin-bottom: 1.5rem; max-width: 400px; }
+      .auth-required-overlay .btn { margin-top: 1rem; }
     </style>
 </head>
 <body>
+  <!-- Auth Required Overlay (shown if not authenticated) -->
+  <div class="auth-required-overlay" id="auth-required-overlay">
+    <div class="icon"><i class="fas fa-lock"></i></div>
+    <h2>Authentication Required</h2>
+    <p>Please sign in to Discipline Tracker Pro in the main window first. The fullscreen timer requires a Google account to sync your timer state and save completed tasks to your profile.</p>
+    <button class="btn btn-primary" id="open-main-app-btn" onclick="window.opener?.focus(); window.close();">
+      <i class="fas fa-external-link-alt"></i> Open Main App
+    </button>
+  </div>
+
   <div class="fullscreen-toggle">
     <button class="btn btn-secondary" id="fullscreen-toggle-btn" title="Toggle Fullscreen (F)">
       <i class="fas fa-expand"></i> Fullscreen
     </button>
   </div>
 
-  <div class="timer-container">
+  <div class="timer-container" id="timer-container" style="display: none;">
     <div class="status-badge stopped" id="status-badge">
       <span class="pulse"></span>
       <span id="status-text">Stopped</span>
@@ -349,19 +393,85 @@
   </div>
 
   <script type="module">
-    import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
-    import { getAuth, onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
-
-    // Firebase config (must match main app)
-    const firebaseConfig = {
-      apiKey: "AIzaSyBIdVzFFqSlaHKfaob9_kcB_OgLJTCw9-M",
-      authDomain: "discipline-tracker-e8e8a.firebaseapp.com",
-      projectId: "discipline-tracker-e8e8a",
-      storageBucket: "discipline-tracker-e8e8a.firebasestorage.app",
-      messagingSenderId: "382793676796",
-      appId: "1:382793676796:web:1a2f749697bf6cb68fe479",
+    // Import shared Firebase services from main app
+    import { initializeFirebaseServices, loadUserData, syncTask } from '../firebase-service.js';
+    
+    // Configuration constants (mirrored from main app's CONFIG)
+    const CONFIG = {
+      SHADOW_DAY_CUTOFF_HOUR: 4,
+      MAX_TEXT_LEN: 180,
+      FIREBASE_PROTECTION: {
+        MAX_TEXT_LEN: 180,
+      }
     };
+
+    // Format milliseconds to HH:MM:SS
+    function formatTime(ms) {
+      const h = Math.floor(ms / 3600000);
+      const m = Math.floor((ms % 3600000) / 60000);
+      const s = Math.floor((ms % 60000) / 1000);
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    // Format timestamp to HH:MM AM/PM
+    function formatTimestamp(ts) {
+      if (!ts) return '—';
+      const d = new Date(ts);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // HTML escape for XSS prevention (mirrored from main app)
+    function escapeHtml(value = "") {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // Normalize task date using SHADOW_DAY_CUTOFF_HOUR (mirrored from main app)
+    function getDateString(date = new Date()) {
+      const d = new Date(date);
+      const cutoffHour = CONFIG.SHADOW_DAY_CUTOFF_HOUR;
+      const hours = d.getHours();
+      if (hours < cutoffHour) {
+        d.setDate(d.getDate() - 1);
+      }
+      return d.toISOString().split('T')[0];
+    }
+
+    // Normalize task (mirrored from main app's DisciplineTracker.prototype.normalizeTask)
+    function normalizeTask(task) {
+      if (!task || !task.id) return null;
+      
+      const normalized = {
+        id: String(task.id),
+        name: escapeHtml(task.name || task.description || task.category || 'Unnamed Task'),
+        category: task.category || 'Miscellaneous',
+        subcategory: task.subcategory || task.category || 'General',
+        duration: Math.max(1, Math.round((task.duration || 0) / 60000)),
+        startTime: Number(task.startTime) || Date.now(),
+        endTime: Number(task.endTime) || Date.now(),
+        date: task.date || getDateString(task.startTime),
+        isProductive: task.isProductive !== undefined ? task.isProductive : 
+          ['Productive Work', 'Physical Training', 'Study / Skill Development'].includes(task.category),
+        description: escapeHtml(task.description || task.name || ''),
+        sourceDevice: 'fullscreen-timer',
+        createdAt: Number(task.createdAt) || Date.now(),
+        updatedAt: Date.now(),
+      };
+
+      // Enforce MAX_TEXT_LEN
+      if (normalized.name.length > CONFIG.MAX_TEXT_LEN) {
+        normalized.name = normalized.name.slice(0, CONFIG.MAX_TEXT_LEN);
+      }
+      if (normalized.description.length > CONFIG.MAX_TEXT_LEN) {
+        normalized.description = normalized.description.slice(0, CONFIG.MAX_TEXT_LEN);
+      }
+
+      return normalized;
+    }
 
     // State
     let auth = null;
@@ -395,22 +505,9 @@
       syncText: document.getElementById('sync-text'),
       errorMessage: document.getElementById('error-message'),
       fullscreenToggleBtn: document.getElementById('fullscreen-toggle-btn'),
+      authOverlay: document.getElementById('auth-required-overlay'),
+      timerContainer: document.getElementById('timer-container'),
     };
-
-    // Format milliseconds to HH:MM:SS
-    function formatTime(ms) {
-      const h = Math.floor(ms / 3600000);
-      const m = Math.floor((ms % 3600000) / 60000);
-      const s = Math.floor((ms % 60000) / 1000);
-      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-
-    // Format timestamp to HH:MM AM/PM
-    function formatTimestamp(ts) {
-      if (!ts) return '—';
-      const d = new Date(ts);
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    }
 
     // Update UI based on timer state
     function updateUI() {
@@ -427,8 +524,8 @@
       // Update task info
       if (activeTask) {
         elements.taskInfo.style.display = 'block';
-        elements.taskName.textContent = activeTask.name || activeTask.description || `${activeTask.category} - ${activeTask.subcategory}`;
-        elements.taskCategory.textContent = `${activeTask.category} / ${activeTask.subcategory}`;
+        elements.taskName.textContent = escapeHtml(activeTask.name || activeTask.description || `${activeTask.category} - ${activeTask.subcategory}`);
+        elements.taskCategory.textContent = `${escapeHtml(activeTask.category)} / ${escapeHtml(activeTask.subcategory)}`;
         elements.taskStarted.textContent = `Started: ${formatTimestamp(startTime)}`;
       } else {
         elements.taskInfo.style.display = 'none';
@@ -458,7 +555,7 @@
       tickInterval = setInterval(() => {
         localElapsed = calculateElapsed();
         elements.timerDisplay.textContent = formatTime(localElapsed);
-      }, 500); // Update twice per second for smooth display
+      }, 500);
     }
 
     function stopTicking() {
@@ -488,7 +585,6 @@
         return;
       }
 
-      // If no task provided, prompt for one
       let name = taskName;
       let resolvedMeta = meta;
 
@@ -546,7 +642,6 @@
         ...timerState,
         status: 'running',
         startTime,
-        // elapsedBeforePause stays the same
       };
 
       startTicking();
@@ -560,19 +655,23 @@
 
       localElapsed = calculateElapsed();
 
-      // Save as completed task if there's an active task and meaningful duration
+      // Save as completed task if there's an active task and meaningful duration (> 1 min)
       if (timerState.activeTask && localElapsed > 60000) {
         try {
-          const taskRef = doc(db, 'users', currentUser.uid, 'tasks', String(Date.now()));
-          await setDoc(taskRef, {
+          const normalizedTask = normalizeTask({
             id: String(Date.now()),
             ...timerState.activeTask,
             startTime: timerState.startTime || timerState.activeTask.startTime,
             endTime: Date.now(),
             duration: Math.max(1, Math.round(localElapsed / 60000)),
-            date: new Date().toISOString().split('T')[0],
+            date: getDateString(timerState.startTime || timerState.activeTask.startTime),
             updatedAt: Date.now(),
-          }, { merge: true });
+          });
+          
+          if (normalizedTask) {
+            // Use shared syncTask function with initialized Firebase services
+            await syncTask(window.FirebaseServices, currentUser.uid, normalizedTask);
+          }
         } catch (e) {
           console.warn('Failed to save completed task:', e);
         }
@@ -593,7 +692,7 @@
 
     // Reset timer (clear without saving)
     function resetTimer() {
-      if (timerState.status === 'running') return; // Can't reset while running
+      if (timerState.status === 'running') return;
 
       timerState = {
         status: 'stopped',
@@ -614,7 +713,6 @@
 
       const timerRef = doc(db, 'users', currentUser.uid, 'state', 'timer');
 
-      // Update sync status
       elements.syncStatus.className = 'sync-status syncing';
       elements.syncText.textContent = 'Syncing…';
 
@@ -622,14 +720,10 @@
         elements.syncStatus.className = 'sync-status connected';
         elements.syncText.textContent = 'Synced';
 
-        if (!snap.exists()) {
-          // No timer state in cloud, use local
-          return;
-        }
+        if (!snap.exists()) return;
 
         const cloudState = snap.data();
         
-        // If cloud says running and we're not, resume from cloud
         if (cloudState.status === 'running' && timerState.status !== 'running') {
           const cloudStartTime = Number(cloudState.startTime);
           const cloudElapsedBeforePause = Number(cloudState.elapsedBeforePause || 0);
@@ -646,7 +740,6 @@
             updateUI();
           }
         }
-        // If cloud says paused and we're running, pause locally
         else if (cloudState.status === 'paused' && timerState.status === 'running') {
           localElapsed = calculateElapsed();
           timerState = {
@@ -658,7 +751,6 @@
           stopTicking();
           updateUI();
         }
-        // If cloud says stopped and we're not, stop locally
         else if (cloudState.status === 'stopped' && timerState.status !== 'stopped') {
           timerState = {
             status: 'stopped',
@@ -677,29 +769,27 @@
       });
     }
 
-    // Initialize Firebase
+    // Initialize Firebase using shared service
     async function initFirebase() {
       try {
-        const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        // Enable offline persistence
-        try {
-          await enableIndexedDbPersistence(db);
-        } catch (e) {
-          console.warn('Persistence error:', e);
+        // Use the shared Firebase services from main app
+        const services = initializeFirebaseServices();
+        if (!services) {
+          throw new Error('Firebase services not configured');
         }
+        
+        auth = services.auth;
+        db = services.db;
 
         // Wait for auth state
         return new Promise((resolve) => {
-          onAuthStateChanged(auth, async (user) => {
+          services.onAuthStateChanged(auth, async (user) => {
             if (user) {
               currentUser = user;
               console.log('Signed in as:', user.uid);
               listenToTimerState();
               
-              // Also check for existing timer state on load
+              // Check for existing timer state on load
               const timerRef = doc(db, 'users', user.uid, 'state', 'timer');
               const snap = await getDoc(timerRef);
               if (snap.exists()) {
@@ -724,15 +814,11 @@
                 }
               }
               updateUI();
+              showTimerUI();
             } else {
-              // Try anonymous sign-in for unauthenticated users
-              try {
-                await signInAnonymously(auth);
-              } catch (e) {
-                console.warn('Anonymous sign-in failed:', e);
-                showError('Firebase auth failed. Timer will work locally only.');
-                updateUI();
-              }
+              // NOT signed in - show auth required overlay
+              console.log('User not authenticated - showing auth required');
+              showAuthRequired();
             }
             resolve();
           });
@@ -741,7 +827,18 @@
         console.error('Firebase init failed:', e);
         showError('Firebase initialization failed. Timer works locally only.');
         updateUI();
+        showTimerUI(); // Still show timer for local-only mode
       }
+    }
+
+    function showAuthRequired() {
+      elements.authOverlay.classList.remove('hidden');
+      elements.timerContainer.style.display = 'none';
+    }
+
+    function showTimerUI() {
+      elements.authOverlay.classList.add('hidden');
+      elements.timerContainer.style.display = 'block';
     }
 
     // Show error message
@@ -771,7 +868,6 @@
 
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
-      // Ignore if typing in input
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
       switch (e.key) {
@@ -815,6 +911,17 @@
         syncTimerToCloud(timerState);
       }
     });
+
+    // Import Firestore functions
+    import { 
+      initializeApp, getApps, getApp 
+    } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
+    import { 
+      getAuth, onAuthStateChanged 
+    } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
+    import { 
+      getFirestore, doc, getDoc, setDoc, onSnapshot, enableIndexedDbPersistence 
+    } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 
     // Initialize
     initFirebase().then(() => {
