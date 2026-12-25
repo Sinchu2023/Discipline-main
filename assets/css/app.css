@@ -3144,8 +3144,8 @@
 /* Neutral / no-data day: same deep dark red */
 .github-cell[data-level="0"],
 .github-cell[data-state="neutral"] {
-  background-color: #2a0a0a;
-  border-color: rgba(255, 255, 255, 0.12);
+  background-color: #0f0f12;
+  border-color: rgba(255, 255, 255, 0.08);
 }
 /* Active day colors are now applied inline by JS (continuous gradient).
    These level rules are kept only as a CSS fallback and are intentionally
@@ -3295,8 +3295,8 @@
 /* Neutral / no-data day */
 .github-cell[data-level="0"],
 .github-cell[data-state="neutral"] {
-  background-color: #2a0a0a;
-  border-color: rgba(255, 255, 255, 0.12);
+  background-color: #0f0f12;
+  border-color: rgba(255, 255, 255, 0.08);
 }
 /* Active day colors are applied inline by JS; these level selectors
    serve only as a CSS fallback and must not override inline styles. */
@@ -6905,7 +6905,7 @@ button.github-cell:hover {
 .hm-swatch.is-l3 { background: #10b981; }
 .hm-swatch.is-gold { background: #c8860a; border-color: rgba(255, 210, 60, 0.8); }
 .hm-swatch.is-reserve { background: rgba(251, 191, 36, 0.16); border-color: rgba(251, 191, 36, 0.55); }
-.hm-swatch.is-today { background: transparent; border: 1.5px solid #f4f4f6; }
+.hm-swatch.is-today { background: #2359c4; border: 1px solid rgba(116, 173, 255, 0.9); }
 .heatmap-best-day-bar.is-clickable {
   width: 100%;
   text-align: left;

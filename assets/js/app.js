@@ -13192,7 +13192,7 @@ class GraphManager {
     this.app.uiManager.currentHeatmapYear = currentYear;
 
     const label = document.getElementById("habit-month-label");
-    if (label) label.textContent = `${currentYear} Full Year`;
+    if (label) label.textContent = "Full Year";
 
     const prevBtn = document.getElementById("heatmap-prev-year");
     const nextBtn = document.getElementById("heatmap-next-year");
@@ -13299,12 +13299,20 @@ class GraphManager {
      * ratio is quantised to the nearest COLOR_TOLERANCE_MINUTES bucket so that
      * differences of ≤ 5 min produce identical shades.
      */
-    function heatmapCellStyle(productive, hasData, maxMin) {
-      if (!hasData || productive <= 0) {
-        // Deep dark red – inactive day
+    function heatmapCellStyle(productive, hasData, maxMin, state = "neutral") {
+      if (state === "neutral" || (!hasData && state !== "loss")) {
+        // Calm obsidian for untracked/empty days (not a loss!)
         return {
-          bg: "#2a0a0a",
-          border: "rgba(255, 255, 255, 0.12)",
+          bg: "#0f0f12",
+          border: "rgba(255, 255, 255, 0.08)",
+          glow: "none",
+        };
+      }
+      if (!hasData || productive <= 0) {
+        // Muted dark red – real loss day
+        return {
+          bg: "#3a1212",
+          border: "rgba(239, 68, 68, 0.45)",
           glow: "none",
         };
       }
@@ -13485,7 +13493,7 @@ class GraphManager {
           cell.style.backgroundColor = 'rgba(251, 191, 36, 0.14)';
           cell.style.borderColor = 'rgba(251, 191, 36, 0.55)';
         } else {
-          const cs = heatmapCellStyle(day.productive, day.hasData, maxProductiveMinutes);
+          const cs = heatmapCellStyle(day.productive, day.hasData, maxProductiveMinutes, day.state);
           cell.style.backgroundColor = cs.bg;
           cell.style.borderColor = cs.border;
           if (cs.glow !== 'none') {
