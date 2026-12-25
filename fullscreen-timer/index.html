@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' x='8' font-size='48'%3E%E2%8F%B1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;600&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <style>
       * {
@@ -129,10 +129,10 @@
       .timer-display {
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         font-size: clamp(5rem, 19vw, 13.5rem);
-        font-weight: 200;
+        font-weight: 600;
         font-variant-numeric: tabular-nums;
         font-feature-settings: "tnum" 1;
-        letter-spacing: -0.045em;
+        letter-spacing: -0.03em;
         line-height: 0.95;
         margin: 28px 0 36px;
         color: var(--fg);
@@ -393,8 +393,9 @@
   </div>
 
   <script type="module">
-    // Import shared Firebase services from main app
-    import { initializeFirebaseServices, loadUserData, syncTask } from '../firebase-service.js';
+    // Import shared Firebase services from main app (firebase-service.js initializes once globally)
+    import { initializeFirebaseServices, syncTask } from '../firebase-service.js';
+    let services = null;
     
     // Configuration constants (mirrored from main app's CONFIG)
     const CONFIG = {
@@ -445,18 +446,20 @@
     function normalizeTask(task) {
       if (!task || !task.id) return null;
       
+      const rawDuration = Number(task.duration) || 0;
+      const durationMins = rawDuration > 1440 ? Math.round(rawDuration / 60000) : Math.round(rawDuration);
       const normalized = {
         id: String(task.id),
-        name: escapeHtml(task.name || task.description || task.category || 'Unnamed Task'),
+        name: String(task.name || task.description || task.category || 'Unnamed Task'),
         category: task.category || 'Miscellaneous',
         subcategory: task.subcategory || task.category || 'General',
-        duration: Math.max(1, Math.round((task.duration || 0) / 60000)),
+        duration: Math.max(1, durationMins),
         startTime: Number(task.startTime) || Date.now(),
         endTime: Number(task.endTime) || Date.now(),
         date: task.date || getDateString(task.startTime),
         isProductive: task.isProductive !== undefined ? task.isProductive : 
           ['Productive Work', 'Physical Training', 'Study / Skill Development'].includes(task.category),
-        description: escapeHtml(task.description || task.name || ''),
+        description: String(task.description || task.name || ''),
         sourceDevice: 'fullscreen-timer',
         createdAt: Number(task.createdAt) || Date.now(),
         updatedAt: Date.now(),
@@ -521,11 +524,11 @@
       elements.timerDisplay.className = `timer-display ${status}`;
       elements.timerDisplay.textContent = formatTime(localElapsed);
 
-      // Update task info
+      // Update task info (textContent is XSS-safe — never double-escape)
       if (activeTask) {
         elements.taskInfo.style.display = 'block';
-        elements.taskName.textContent = escapeHtml(activeTask.name || activeTask.description || `${activeTask.category} - ${activeTask.subcategory}`);
-        elements.taskCategory.textContent = `${escapeHtml(activeTask.category)} / ${escapeHtml(activeTask.subcategory)}`;
+        elements.taskName.textContent = activeTask.name || activeTask.description || `${activeTask.category} - ${activeTask.subcategory}`;
+        elements.taskCategory.textContent = `${activeTask.category || 'General'} / ${activeTask.subcategory || 'General'}`;
         elements.taskStarted.textContent = `Started: ${formatTimestamp(startTime)}`;
       } else {
         elements.taskInfo.style.display = 'none';
@@ -565,13 +568,23 @@
       }
     }
 
-    // Sync timer state to Firestore
+    // Sync timer state to Firestore (skips identical redundant writes to save quota)
+    let lastSyncedSignature = '';
     async function syncTimerToCloud(newState) {
-      if (!db || !currentUser) return;
+      if (!db || !currentUser || !services) return;
+      const sig = JSON.stringify({
+        status: newState?.status || 'stopped',
+        startTime: newState?.startTime || null,
+        elapsedBeforePause: Math.round(Number(newState?.elapsedBeforePause) || 0),
+        taskName: newState?.activeTask?.name || '',
+      });
+      if (sig === lastSyncedSignature) return;
+      lastSyncedSignature = sig;
       try {
-        const timerRef = doc(db, 'users', currentUser.uid, 'state', 'timer');
-        await setDoc(timerRef, newState, { merge: true });
+        const timerRef = services.doc(db, 'users', currentUser.uid, 'state', 'timer');
+        await services.setDoc(timerRef, { ...newState, updatedAt: Date.now() }, { merge: true });
       } catch (e) {
+        lastSyncedSignature = '';
         console.warn('Timer sync to cloud failed:', e);
         showError('Failed to sync timer to cloud');
       }
@@ -668,9 +681,9 @@
             updatedAt: Date.now(),
           });
           
-          if (normalizedTask) {
+          if (normalizedTask && services) {
             // Use shared syncTask function with initialized Firebase services
-            await syncTask(window.FirebaseServices, currentUser.uid, normalizedTask);
+            await syncTask(services, currentUser.uid, normalizedTask);
           }
         } catch (e) {
           console.warn('Failed to save completed task:', e);
@@ -707,49 +720,74 @@
       syncTimerToCloud(timerState);
     }
 
-    // Listen to timer state from Firestore
+    // Listen to timer state from Firestore (single onSnapshot handles initial load + live updates — zero extra getDoc!)
     function listenToTimerState() {
-      if (!db || !currentUser) return;
+      if (!db || !currentUser || !services) return;
+      if (unsubscribeTimer) {
+        try { unsubscribeTimer(); } catch (_) {}
+        unsubscribeTimer = null;
+      }
 
-      const timerRef = doc(db, 'users', currentUser.uid, 'state', 'timer');
+      const timerRef = services.doc(db, 'users', currentUser.uid, 'state', 'timer');
 
       elements.syncStatus.className = 'sync-status syncing';
       elements.syncText.textContent = 'Syncing…';
 
-      unsubscribeTimer = onSnapshot(timerRef, (snap) => {
+      unsubscribeTimer = services.onSnapshot(timerRef, (snap) => {
         elements.syncStatus.className = 'sync-status connected';
         elements.syncText.textContent = 'Synced';
 
         if (!snap.exists()) return;
 
         const cloudState = snap.data();
-        
-        if (cloudState.status === 'running' && timerState.status !== 'running') {
+        lastSyncedSignature = JSON.stringify({
+          status: cloudState?.status || 'stopped',
+          startTime: cloudState?.startTime || null,
+          elapsedBeforePause: Math.round(Number(cloudState?.elapsedBeforePause) || 0),
+          taskName: cloudState?.activeTask?.name || '',
+        });
+
+        if (cloudState.status === 'running' && cloudState.startTime && cloudState.activeTask) {
           const cloudStartTime = Number(cloudState.startTime);
-          const cloudElapsedBeforePause = Number(cloudState.elapsedBeforePause || 0);
-          
-          if (cloudStartTime && cloudState.activeTask) {
-            timerState = {
-              status: 'running',
-              startTime: cloudStartTime,
-              elapsedBeforePause: cloudElapsedBeforePause,
-              activeTask: cloudState.activeTask
-            };
-            localElapsed = calculateElapsed();
-            startTicking();
-            updateUI();
+          const ageMs = Date.now() - cloudStartTime;
+          // Ignore stale/abandoned running timers older than 14h (18h for Sleep)
+          const maxAgeMs = (cloudState.activeTask.category === 'Sleep' ? 18 : 14) * 3600000;
+          if (ageMs >= -60000 && ageMs <= maxAgeMs) {
+            if (timerState.status !== 'running' || timerState.startTime !== cloudStartTime) {
+              timerState = {
+                status: 'running',
+                startTime: cloudStartTime,
+                elapsedBeforePause: Number(cloudState.elapsedBeforePause || 0),
+                activeTask: cloudState.activeTask
+              };
+              localElapsed = calculateElapsed();
+              startTicking();
+              updateUI();
+            }
           }
         }
-        else if (cloudState.status === 'paused' && timerState.status === 'running') {
-          localElapsed = calculateElapsed();
-          timerState = {
-            ...timerState,
-            status: 'paused',
-            elapsedBeforePause: localElapsed,
-            startTime: null
-          };
-          stopTicking();
-          updateUI();
+        else if (cloudState.status === 'paused') {
+          const nextElapsed = Number(cloudState.elapsedBeforePause || 0);
+          if (timerState.status === 'running') {
+            localElapsed = calculateElapsed();
+            timerState = {
+              ...timerState,
+              status: 'paused',
+              elapsedBeforePause: localElapsed,
+              startTime: null
+            };
+            stopTicking();
+            updateUI();
+          } else if (timerState.status === 'stopped' && cloudState.activeTask) {
+            timerState = {
+              status: 'paused',
+              startTime: null,
+              elapsedBeforePause: nextElapsed,
+              activeTask: cloudState.activeTask
+            };
+            localElapsed = nextElapsed;
+            updateUI();
+          }
         }
         else if (cloudState.status === 'stopped' && timerState.status !== 'stopped') {
           timerState = {
@@ -769,55 +807,31 @@
       });
     }
 
-    // Initialize Firebase using shared service
+    // Initialize Firebase — reuse window.FirebaseServices so enableIndexedDbPersistence() is NOT called twice!
     async function initFirebase() {
       try {
-        // Use the shared Firebase services from main app
-        const services = initializeFirebaseServices();
+        services = window.FirebaseServices || initializeFirebaseServices();
         if (!services) {
           throw new Error('Firebase services not configured');
         }
-        
+
         auth = services.auth;
         db = services.db;
 
-        // Wait for auth state
+        // Wait for auth state (initial snapshot inside listenToTimerState replaces extra getDoc)
         return new Promise((resolve) => {
-          services.onAuthStateChanged(auth, async (user) => {
+          services.onAuthStateChanged(auth, (user) => {
             if (user) {
               currentUser = user;
-              console.log('Signed in as:', user.uid);
               listenToTimerState();
-              
-              // Check for existing timer state on load
-              const timerRef = doc(db, 'users', user.uid, 'state', 'timer');
-              const snap = await getDoc(timerRef);
-              if (snap.exists()) {
-                const cloudState = snap.data();
-                if (cloudState.status === 'running' && cloudState.startTime && cloudState.activeTask) {
-                  timerState = {
-                    status: 'running',
-                    startTime: Number(cloudState.startTime),
-                    elapsedBeforePause: Number(cloudState.elapsedBeforePause || 0),
-                    activeTask: cloudState.activeTask
-                  };
-                  localElapsed = calculateElapsed();
-                  startTicking();
-                } else if (cloudState.status === 'paused') {
-                  timerState = {
-                    status: 'paused',
-                    startTime: null,
-                    elapsedBeforePause: Number(cloudState.elapsedBeforePause || 0),
-                    activeTask: cloudState.activeTask
-                  };
-                  localElapsed = timerState.elapsedBeforePause;
-                }
-              }
               updateUI();
               showTimerUI();
             } else {
-              // NOT signed in - show auth required overlay
-              console.log('User not authenticated - showing auth required');
+              if (unsubscribeTimer) {
+                try { unsubscribeTimer(); } catch (_) {}
+                unsubscribeTimer = null;
+              }
+              currentUser = null;
               showAuthRequired();
             }
             resolve();
@@ -898,32 +912,15 @@
     elements.resetBtn.addEventListener('click', resetTimer);
     elements.fullscreenToggleBtn.addEventListener('click', toggleFullscreen);
 
-    // Handle page unload - sync final state
+    // Clean up listener on unload WITHOUT pausing a running timer across tabs/devices
     window.addEventListener('beforeunload', () => {
-      if (timerState.status === 'running') {
-        localElapsed = calculateElapsed();
-        timerState = {
-          ...timerState,
-          status: 'paused',
-          elapsedBeforePause: localElapsed,
-          startTime: null
-        };
-        syncTimerToCloud(timerState);
+      if (unsubscribeTimer) {
+        try { unsubscribeTimer(); } catch (_) {}
+        unsubscribeTimer = null;
       }
     });
 
-    // Import Firestore functions
-    import { 
-      initializeApp, getApps, getApp 
-    } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
-    import { 
-      getAuth, onAuthStateChanged 
-    } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
-    import { 
-      getFirestore, doc, getDoc, setDoc, onSnapshot, enableIndexedDbPersistence 
-    } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
-
-    // Initialize
+    // Initialize (reuse shared FirebaseServices — no duplicate SDK imports needed)
     initFirebase().then(() => {
       updateUI();
     });

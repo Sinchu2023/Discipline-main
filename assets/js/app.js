@@ -2538,7 +2538,7 @@ class StopwatchManager {
 
     return { category, subcategory, description };
   }
-  async start(taskName = null, meta = null) {
+  start(taskName = null, meta = null) {
     if (this.startGuardInFlight) return;
     if (this.isRunning)
       return alert("A task is already running. Stop it first.");
@@ -2546,32 +2546,8 @@ class StopwatchManager {
     // User is intentionally starting — allow cloud restores again
     this._stoppedLocally = false;
     try {
-      const remoteTimerState =
-        await this.app.cloudManager?.getTimerState?.();
-      if (
-        remoteTimerState?.status === "running" &&
-        remoteTimerState?.activeTask?.startTime
-      ) {
-        const remoteCandidate = {
-          ...remoteTimerState.activeTask,
-          startTime: Number(remoteTimerState.startTime || remoteTimerState.activeTask.startTime),
-        };
-        if (this.isStaleActiveTask(remoteCandidate)) {
-          // Clear stale/abandoned cloud timer instead of snapping user back into an old task
-          this.app.cloudManager?.setTimerState?.({
-            status: "paused",
-            startTime: null,
-            elapsedBeforePause: 0,
-            activeTask: null,
-          }).catch(() => {});
-        } else {
-          this.restoreFromCloud(remoteTimerState);
-          alert(
-            "A timer is already running on another device. Stop that timer before starting a new one.",
-          );
-          return;
-        }
-      }
+      // Rely on the live onSnapshot timer listener instead of blocking every click with a getDoc() round-trip.
+      // This makes starting any task instant (0ms) and saves 1 Firestore read per task start.
       const rawName = (taskName || this.getTaskInputValue() || "").trim();
       if (!meta && !rawName) {
         alert("Task name cannot be empty.");
