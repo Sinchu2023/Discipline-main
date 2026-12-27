@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-25-trophies" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-27-calmpace" />
   </head>
   <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -230,7 +230,14 @@
         <!-- Stopwatch Section -->
         <div class="stopwatch-container">
           <!-- Stopwatch Display -->
-          <output class="stopwatch-display" id="stopwatch" aria-label="Active stopwatch timer" aria-live="off">00:00:00</output>
+          <output class="stopwatch-display" id="stopwatch" aria-label="Active stopwatch timer" aria-live="off"><span class="timer-digits">00:00:00</span></output>
+          <div class="timer-pace-bar" id="timer-pace-bar" role="group" aria-label="Timer display pace">
+            <span class="timer-pace-label">Pace</span>
+            <button type="button" class="timer-pace-btn is-active" data-pace="10" aria-pressed="true" title="Calm updates every 10 real seconds (exact time saved on stop)">10s</button>
+            <button type="button" class="timer-pace-btn" data-pace="5" aria-pressed="false" title="Updates every 5 real seconds (exact time saved on stop)">5s</button>
+            <button type="button" class="timer-pace-btn" data-pace="60" aria-pressed="false" title="Hide seconds — update every minute (exact time saved on stop)">1m</button>
+            <button type="button" class="timer-pace-btn" data-pace="1" aria-pressed="false" title="Soft 1-second dissolve">1s</button>
+          </div>
 
           <!-- Task Input -->
           <div class="task-input-container">
@@ -276,7 +283,7 @@
                   <span class="active-task-pulse-dot"></span>
                   <span class="active-task-status-label">ACTIVE TASK</span>
                 </div>
-                <a href="./fullscreen-timer/index.html?v=2026-12-25-heatmap" target="_blank" class="active-task-fullscreen-btn" title="Open Fullscreen Timer">
+                <a href="./fullscreen-timer/index.html?v=2026-12-27-calmpace" target="_blank" class="active-task-fullscreen-btn" title="Open Fullscreen Timer">
                   <i class="fas fa-expand"></i>
                   <span>Fullscreen</span>
                 </a>
@@ -1142,6 +1149,6 @@
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="firebase-service.js?v=2026-12-25-fbguard"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2026-12-25-trophies"></script>
+    <script type="module" src="assets/js/app.js?v=2026-12-27-calmpace"></script>
   </body>
 </html>

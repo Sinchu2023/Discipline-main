@@ -2460,6 +2460,62 @@ class StopwatchManager {
     this.startGuardInFlight = false;
     // Prevents onSnapshot from restarting timer after user explicitly stops it
     this._stoppedLocally = false;
+    this._paceStorageKey = "dt_timer_pace";
+    this._validPaces = [10, 5, 60, 1];
+    this.paceSeconds = this.readSavedPace();
+    this._digitGlideTimerId = null;
+    this._paceControlsBound = false;
+  }
+  readSavedPace() {
+    try {
+      const saved = Number(localStorage.getItem(this._paceStorageKey));
+      if (this._validPaces.includes(saved)) return saved;
+    } catch (_) {}
+    return 10; // Calm 10s default: exact real time underneath, unhurried display
+  }
+  getDigitsEl() {
+    const sw = this.app.elements["stopwatch"];
+    if (!sw) return null;
+    let span = sw.querySelector(".timer-digits");
+    if (!span) {
+      span = document.createElement("span");
+      span.className = "timer-digits";
+      span.textContent = sw.textContent || "00:00:00";
+      sw.textContent = "";
+      sw.appendChild(span);
+    }
+    return span;
+  }
+  setPaceMode(seconds, { persist = true } = {}) {
+    const parsed = Number(seconds);
+    if (!this._validPaces.includes(parsed)) return;
+    this.paceSeconds = parsed;
+    if (persist) {
+      try { localStorage.setItem(this._paceStorageKey, String(parsed)); } catch (_) {}
+    }
+    document.querySelectorAll("#timer-pace-bar .timer-pace-btn").forEach((btn) => {
+      const active = Number(btn.dataset.pace) === parsed;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    this.lastRenderedTime = null;
+    this.renderTime({ immediate: true });
+  }
+  initPaceControls() {
+    if (this._paceControlsBound) return;
+    this._paceControlsBound = true;
+    const bar = document.getElementById("timer-pace-bar");
+    if (bar) {
+      bar.querySelectorAll(".timer-pace-btn").forEach((btn) => {
+        btn.addEventListener("click", () => this.setPaceMode(btn.dataset.pace));
+      });
+    }
+    window.addEventListener("storage", (e) => {
+      if (e.key === this._paceStorageKey) {
+        this.setPaceMode(this.readSavedPace(), { persist: false });
+      }
+    });
+    this.setPaceMode(this.paceSeconds, { persist: false });
   }
   formatElapsed(ms) {
     const h = Math.floor(ms / 3600000);
@@ -2467,25 +2523,73 @@ class StopwatchManager {
     const s = Math.floor((ms % 60000) / 1000);
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
+  formatDisplayElapsed(ms, isRunning) {
+    if (!isRunning || this.paceSeconds <= 1) {
+      return this.formatElapsed(ms);
+    }
+    const totalSec = Math.floor(Math.max(0, ms) / 1000);
+    if (this.paceSeconds === 60) {
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    }
+    const bucketSec = Math.floor(totalSec / this.paceSeconds) * this.paceSeconds;
+    return this.formatElapsed(bucketSec * 1000);
+  }
+  applyDisplayText(newFormatted, { immediate = false } = {}) {
+    const el = this.getDigitsEl();
+    if (!el) return;
+    if (this._digitGlideTimerId) {
+      clearTimeout(this._digitGlideTimerId);
+      this._digitGlideTimerId = null;
+    }
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (immediate || !this.isRunning || reduceMotion || this.lastRenderedTime === null) {
+      el.classList.remove("is-fade-out", "is-soft-tick");
+      el.textContent = newFormatted;
+      this.lastRenderedTime = newFormatted;
+      return;
+    }
+    if (this.paceSeconds === 1) {
+      el.textContent = newFormatted;
+      this.lastRenderedTime = newFormatted;
+      el.classList.remove("is-soft-tick");
+      void el.offsetWidth;
+      el.classList.add("is-soft-tick");
+      return;
+    }
+    const fadeOutMs = this.paceSeconds >= 60 ? 400 : this.paceSeconds >= 10 ? 320 : 260;
+    const fadeInMs = this.paceSeconds >= 60 ? 1250 : this.paceSeconds >= 10 ? 1100 : 850;
+    el.style.setProperty("--digit-fade-ms", `${fadeOutMs}ms`);
+    el.classList.add("is-fade-out");
+    this.lastRenderedTime = newFormatted;
+    this._digitGlideTimerId = setTimeout(() => {
+      this._digitGlideTimerId = null;
+      el.textContent = newFormatted;
+      el.style.setProperty("--digit-fade-ms", `${fadeInMs}ms`);
+      requestAnimationFrame(() => el.classList.remove("is-fade-out"));
+    }, fadeOutMs);
+  }
 
   getElapsedNow() {
     if (!this.startTime) return this.elapsedBeforePause;
     return this.elapsedBeforePause + Math.max(0, Date.now() - this.startTime);
   }
 
-  renderTime() {
+  renderTime({ immediate = false } = {}) {
     const elapsed = this.getElapsedNow();
     this.elapsedTime = elapsed;
-    const newFormatted = this.formatElapsed(elapsed);
-    if (this.lastRenderedTime !== newFormatted) {
-      this.app.elements["stopwatch"].textContent = newFormatted;
-      this.lastRenderedTime = newFormatted;
+    const newFormatted = this.formatDisplayElapsed(elapsed, this.isRunning);
+    if (immediate || this.lastRenderedTime !== newFormatted) {
+      this.applyDisplayText(newFormatted, { immediate });
     }
   }
 
   startTicking() {
     if (this.tickIntervalId) clearInterval(this.tickIntervalId);
-    this.renderTime();
+    this.renderTime({ immediate: true });
     this.tickIntervalId = setInterval(() => this.renderTime(), 1000);
   }
 
@@ -2708,7 +2812,7 @@ class StopwatchManager {
     this.stopTicking();
     this.app.state.activeTask = null;
     this.app.saveToStorage(CONFIG.STORAGE_KEYS.ACTIVE_TASK, null);
-    this.app.elements["stopwatch"].textContent = "00:00:00";
+    this.applyDisplayText("00:00:00", { immediate: true });
     this.app.elements["start-btn"].disabled = false;
     this.app.elements["stop-btn"].disabled = true;
     this.app.elements["task-input"].disabled = false;
@@ -13619,6 +13723,7 @@ class EventManager {
     this.app.elements["sleep-btn"].addEventListener("click", () =>
       this.app.stopwatch.startSleep(),
     );
+    this.app.stopwatch.initPaceControls?.();
     this.app.elements["add-favorite"].addEventListener("click", () =>
       this.app.taskManager.addFavorite(),
     );

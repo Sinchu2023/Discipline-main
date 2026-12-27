@@ -6826,10 +6826,82 @@ textarea,
 @media (prefers-reduced-motion: reduce) {
   .stopwatch-display,
   #stopwatch,
+  .timer-digits,
   .active-task-pulse-dot,
   .shadow-goal-item.mission-active-now .mission-title::before {
     animation: none !important;
+    transition: none !important;
   }
+}
+
+/* ============================================================================
+   Calm Timer Pace — slow soft digit glide (real elapsed time never slowed)
+   ============================================================================ */
+.timer-digits {
+  display: inline-block;
+  will-change: opacity, transform;
+  transition:
+    opacity var(--digit-fade-ms, 1050ms) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--digit-fade-ms, 1050ms) cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 1;
+  transform: translateY(0);
+}
+.timer-digits.is-fade-out {
+  opacity: 0.14;
+  transform: translateY(3px);
+}
+@keyframes timerSoftTick {
+  0% { opacity: 0.5; }
+  100% { opacity: 1; }
+}
+.timer-digits.is-soft-tick {
+  animation: timerSoftTick 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.timer-pace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: -4px auto 12px;
+  width: fit-content;
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(9, 9, 11, 0.72);
+}
+.timer-pace-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8a8a93;
+  padding: 0 6px 0 4px;
+  user-select: none;
+}
+.timer-pace-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9a9aa3;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+.timer-pace-btn:hover {
+  color: #e4e4e7;
+  background: rgba(255, 255, 255, 0.06);
+}
+.timer-pace-btn.is-active {
+  color: #f4f4f6;
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.timer-pace-btn:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
 }
 
 /* ============================================================================

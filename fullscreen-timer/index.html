@@ -164,6 +164,80 @@
         text-shadow: none;
         animation: none;
       }
+      .timer-digits {
+        display: inline-block;
+        will-change: opacity, transform;
+        transition:
+          opacity var(--digit-fade-ms, 1050ms) cubic-bezier(0.22, 1, 0.36, 1),
+          transform var(--digit-fade-ms, 1050ms) cubic-bezier(0.22, 1, 0.36, 1);
+        opacity: 1;
+        transform: translateY(0);
+      }
+      .timer-digits.is-fade-out {
+        opacity: 0.12;
+        transform: translateY(4px);
+      }
+      @keyframes timerSoftTick {
+        0% { opacity: 0.48; }
+        100% { opacity: 1; }
+      }
+      .timer-digits.is-soft-tick {
+        animation: timerSoftTick 650ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .timer-pace-bar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        margin: 18px auto 0;
+        width: fit-content;
+        padding: 4px 7px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(10, 10, 12, 0.72);
+      }
+      .timer-pace-label {
+        font-size: 0.7rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #8a8a93;
+        padding: 0 6px 0 5px;
+        user-select: none;
+      }
+      .timer-pace-btn {
+        appearance: none;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #9a9aa3;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-variant-numeric: tabular-nums;
+        font-size: 0.76rem;
+        font-weight: 500;
+        padding: 4px 11px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
+      }
+      .timer-pace-btn:hover {
+        color: #e4e4e7;
+        background: rgba(255, 255, 255, 0.07);
+      }
+      .timer-pace-btn.is-active {
+        color: #f4f4f6;
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.22);
+      }
+      .timer-pace-btn:focus-visible {
+        outline: 2px solid #93c5fd;
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .timer-display.running,
+        .timer-digits {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
       .controls {
         display: flex;
         gap: 16px;
@@ -375,7 +449,7 @@
       </div>
     </div>
 
-    <div class="timer-display stopped" id="timer-display">00:00:00</div>
+    <div class="timer-display stopped" id="timer-display"><span class="timer-digits">00:00:00</span></div>
 
     <div class="controls">
       <button class="btn btn-primary" id="start-btn" disabled>
@@ -390,6 +464,14 @@
       <button class="btn btn-secondary" id="reset-btn" disabled>
         <i class="fas fa-undo"></i> Reset
       </button>
+    </div>
+
+    <div class="timer-pace-bar" id="timer-pace-bar" role="group" aria-label="Timer display pace">
+      <span class="timer-pace-label">Pace</span>
+      <button type="button" class="timer-pace-btn is-active" data-pace="10" aria-pressed="true" title="Calm updates every 10 real seconds (exact time saved on stop)">10s</button>
+      <button type="button" class="timer-pace-btn" data-pace="5" aria-pressed="false" title="Updates every 5 real seconds (exact time saved on stop)">5s</button>
+      <button type="button" class="timer-pace-btn" data-pace="60" aria-pressed="false" title="Hide seconds — update every minute (exact time saved on stop)">1m</button>
+      <button type="button" class="timer-pace-btn" data-pace="1" aria-pressed="false" title="Soft 1-second dissolve">1s</button>
     </div>
 
     <div class="sync-status" id="sync-status">
@@ -526,6 +608,95 @@
       timerContainer: document.getElementById('timer-container'),
     };
 
+    // Calm display pace (shared with main app via localStorage — real elapsed time never slowed)
+    const PACE_STORAGE_KEY = 'dt_timer_pace';
+    const VALID_PACES = [10, 5, 60, 1];
+    let paceSeconds = (() => {
+      try {
+        const saved = Number(localStorage.getItem(PACE_STORAGE_KEY));
+        if (VALID_PACES.includes(saved)) return saved;
+      } catch (_) {}
+      return 10; // Calm 10s default
+    })();
+    let lastDisplayedText = null;
+    let digitGlideTimer = null;
+
+    function getTimerDigitsEl() {
+      let span = elements.timerDisplay.querySelector('.timer-digits');
+      if (!span) {
+        span = document.createElement('span');
+        span.className = 'timer-digits';
+        span.textContent = elements.timerDisplay.textContent || '00:00:00';
+        elements.timerDisplay.textContent = '';
+        elements.timerDisplay.appendChild(span);
+      }
+      return span;
+    }
+
+    function formatDisplayTime(ms, isRunning) {
+      if (!isRunning || paceSeconds <= 1) return formatTime(ms);
+      const totalSec = Math.floor(Math.max(0, ms) / 1000);
+      if (paceSeconds === 60) {
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+      const bucketSec = Math.floor(totalSec / paceSeconds) * paceSeconds;
+      return formatTime(bucketSec * 1000);
+    }
+
+    function applyTimerDigits(nextText, { immediate = false } = {}) {
+      const el = getTimerDigitsEl();
+      if (digitGlideTimer) {
+        clearTimeout(digitGlideTimer);
+        digitGlideTimer = null;
+      }
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      const isRunning = timerState.status === 'running';
+      if (immediate || !isRunning || reduceMotion || lastDisplayedText === null) {
+        el.classList.remove('is-fade-out', 'is-soft-tick');
+        el.textContent = nextText;
+        lastDisplayedText = nextText;
+        return;
+      }
+      if (paceSeconds === 1) {
+        el.textContent = nextText;
+        lastDisplayedText = nextText;
+        el.classList.remove('is-soft-tick');
+        void el.offsetWidth;
+        el.classList.add('is-soft-tick');
+        return;
+      }
+      const fadeOutMs = paceSeconds >= 60 ? 400 : paceSeconds >= 10 ? 320 : 260;
+      const fadeInMs = paceSeconds >= 60 ? 1250 : paceSeconds >= 10 ? 1100 : 850;
+      el.style.setProperty('--digit-fade-ms', `${fadeOutMs}ms`);
+      el.classList.add('is-fade-out');
+      lastDisplayedText = nextText;
+      digitGlideTimer = setTimeout(() => {
+        digitGlideTimer = null;
+        el.textContent = nextText;
+        el.style.setProperty('--digit-fade-ms', `${fadeInMs}ms`);
+        requestAnimationFrame(() => el.classList.remove('is-fade-out'));
+      }, fadeOutMs);
+    }
+
+    function setPaceMode(nextPace, { persist = true } = {}) {
+      const parsed = Number(nextPace);
+      if (!VALID_PACES.includes(parsed)) return;
+      paceSeconds = parsed;
+      if (persist) {
+        try { localStorage.setItem(PACE_STORAGE_KEY, String(parsed)); } catch (_) {}
+      }
+      document.querySelectorAll('#timer-pace-bar .timer-pace-btn').forEach((btn) => {
+        const active = Number(btn.dataset.pace) === parsed;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      lastDisplayedText = null;
+      const text = formatDisplayTime(localElapsed, timerState.status === 'running');
+      applyTimerDigits(text, { immediate: true });
+    }
+
     // Update UI based on timer state
     function updateUI() {
       const { status, activeTask, startTime, elapsedBeforePause } = timerState;
@@ -534,9 +705,10 @@
       elements.statusBadge.className = `status-badge ${status}`;
       elements.statusText.textContent = status.charAt(0).toUpperCase() + status.slice(1);
 
-      // Update timer display
+      // Update timer display (exact real time when paused/stopped; calm bucket while running)
       elements.timerDisplay.className = `timer-display ${status}`;
-      elements.timerDisplay.textContent = formatTime(localElapsed);
+      const displayText = formatDisplayTime(localElapsed, status === 'running');
+      applyTimerDigits(displayText, { immediate: true });
 
       // Update task info (textContent is XSS-safe — never double-escape)
       if (activeTask) {
@@ -566,12 +738,15 @@
       return timerState.elapsedBeforePause;
     }
 
-    // Start local tick interval — calm 1s cadence, exact wall-clock elapsed time unchanged
+    // Check real wall clock every 1s, glide display only on the chosen calm pace
     function startTicking() {
       if (tickInterval) clearInterval(tickInterval);
       tickInterval = setInterval(() => {
         localElapsed = calculateElapsed();
-        elements.timerDisplay.textContent = formatTime(localElapsed);
+        const nextText = formatDisplayTime(localElapsed, true);
+        if (nextText !== lastDisplayedText) {
+          applyTimerDigits(nextText, { immediate: false });
+        }
       }, 1000);
     }
 
@@ -927,6 +1102,16 @@
     elements.stopBtn.addEventListener('click', stopTimer);
     elements.resetBtn.addEventListener('click', resetTimer);
     elements.fullscreenToggleBtn.addEventListener('click', toggleFullscreen);
+    document.querySelectorAll('#timer-pace-bar .timer-pace-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setPaceMode(btn.dataset.pace));
+    });
+    window.addEventListener('storage', (e) => {
+      if (e.key === PACE_STORAGE_KEY) {
+        const saved = Number(e.newValue);
+        if (VALID_PACES.includes(saved)) setPaceMode(saved, { persist: false });
+      }
+    });
+    setPaceMode(paceSeconds, { persist: false });
 
     // Clean up listener on unload WITHOUT pausing a running timer across tabs/devices
     window.addEventListener('beforeunload', () => {
