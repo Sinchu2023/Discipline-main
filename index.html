@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-27-calmpace" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2026-12-27-shield" />
   </head>
   <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -237,6 +237,30 @@
             <button type="button" class="timer-pace-btn" data-pace="5" aria-pressed="false" title="Updates every 5 real seconds (exact time saved on stop)">5s</button>
             <button type="button" class="timer-pace-btn" data-pace="60" aria-pressed="false" title="Hide seconds — update every minute (exact time saved on stop)">1m</button>
             <button type="button" class="timer-pace-btn" data-pace="1" aria-pressed="false" title="Soft 1-second dissolve">1s</button>
+          </div>
+
+          <!-- Study Shield: offline voice blocker + stay-awake ping + 60s wake reset -->
+          <div class="study-shield-wrap" id="study-shield-wrap" role="region" aria-label="Study Shield focus tools">
+            <div class="study-shield-bar" id="study-shield-bar">
+              <span class="shield-label"><i class="fas fa-headphones" aria-hidden="true"></i> Shield</span>
+              <button type="button" class="shield-btn" data-shield-sound="voice" aria-pressed="false" title="Speech-band noise to mask people talking (offline)">Voice Mask</button>
+              <button type="button" class="shield-btn" data-shield-sound="rain" aria-pressed="false" title="Soft rain noise to cover sudden voices (offline)">Rain</button>
+              <button type="button" class="shield-btn" data-shield-sound="fan" aria-pressed="false" title="Steady fan hum (offline)">Fan</button>
+              <span class="shield-sep" aria-hidden="true"></span>
+              <button type="button" class="shield-btn" id="shield-ping-btn" aria-pressed="false" title="Soft stay-awake chime every 15 / 20 / 30 min">Ping: Off</button>
+              <button type="button" class="shield-btn shield-wake-btn" id="shield-wake-btn" aria-pressed="false" title="Quick 60-second anti-sleep reset">Wake 60s</button>
+            </div>
+            <div class="shield-vol-row" id="shield-vol-row" hidden>
+              <i class="fas fa-volume-low shield-vol-icon" aria-hidden="true"></i>
+              <label for="shield-volume" class="sr-only">Study Shield sound volume</label>
+              <input type="range" id="shield-volume" class="shield-volume" min="0" max="100" value="45" />
+              <span class="shield-vol-pct" id="shield-vol-pct">45%</span>
+              <button type="button" class="shield-stop-btn" id="shield-sound-off" title="Turn off sound">Off</button>
+            </div>
+            <div class="shield-status" id="shield-status" role="status" aria-live="polite" hidden>
+              <span class="shield-status-text" id="shield-status-text"></span>
+              <button type="button" class="shield-status-close" id="shield-status-close" aria-label="Dismiss">&times;</button>
+            </div>
           </div>
 
           <!-- Task Input -->
@@ -1149,6 +1173,6 @@
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="firebase-service.js?v=2026-12-25-fbguard"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2026-12-27-calmpace"></script>
+    <script type="module" src="assets/js/app.js?v=2026-12-27-shield"></script>
   </body>
 </html>

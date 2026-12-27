@@ -1556,6 +1556,7 @@ class DisciplineTracker {
     this.trainerEngine = new TrainerEngine(this);
     this.studyPlanTracker = new StudyPlanTracker(this);
     this.closedLoopEngine = new ClosedLoopEngine(this);
+    this.studyShield = new StudyShield(this);
     this.flowEngine = new FlowProtocolEngine(this);
     this.graphManager = new GraphManager(this);
     this.eventManager = new EventManager(this);
@@ -13724,6 +13725,7 @@ class EventManager {
       this.app.stopwatch.startSleep(),
     );
     this.app.stopwatch.initPaceControls?.();
+    this.app.studyShield?.init?.();
     this.app.elements["add-favorite"].addEventListener("click", () =>
       this.app.taskManager.addFavorite(),
     );
@@ -16284,6 +16286,385 @@ class ClosedLoopEngine {
       const delBtn = e.target.closest("[data-cl-del-resume]");
       if (delBtn) this.deleteResumeNote(delBtn.dataset.clDelResume);
     });
+  }
+}
+
+// ============================================================================
+// Study Shield — offline Web Audio voice blocker, stay-awake ping, 60s wake reset
+// Zero external files, zero Firestore writes, zero effect on stopwatch accuracy.
+// ============================================================================
+class StudyShield {
+  constructor(app) {
+    this.app = app;
+    this.storageKey = "dt_shield_prefs";
+    this.pingOptions = [0, 15, 20, 30];
+    this.prefs = this.loadPrefs();
+    this.ctx = null;
+    this.masterGain = null;
+    this.activeNodes = [];
+    this.activeSound = null;
+    this.pingIntervalId = null;
+    this.wakeIntervalId = null;
+    this.wakeRemaining = 0;
+    this.statusHideTimeout = null;
+    this._bound = false;
+  }
+
+  loadPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.storageKey) || "{}");
+      const vol = Number(raw.volume);
+      const ping = Number(raw.pingMinutes);
+      return {
+        volume: Number.isFinite(vol) ? Math.min(100, Math.max(0, vol)) : 45,
+        pingMinutes: this.pingOptions.includes(ping) ? ping : 0,
+      };
+    } catch (_) {
+      return { volume: 45, pingMinutes: 0 };
+    }
+  }
+
+  savePrefs() {
+    try {
+      localStorage.setItem(this.storageKey, JSON.stringify(this.prefs));
+    } catch (err) {
+      console.warn("StudyShield prefs save skipped:", err);
+    }
+  }
+
+  ensureContext() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.prefs.volume / 100;
+      this.masterGain.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  createNoiseBuffer(type, seconds = 4) {
+    const ctx = this.ctx;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buffer = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      if (type === "brown") {
+        let lastOut = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          lastOut = (lastOut + 0.02 * white) / 1.02;
+          data[i] = lastOut * 3.1;
+        }
+      } else {
+        // Pink noise (-3dB/oct) — natural, soft, masks human voices effectively
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.095;
+          b6 = white * 0.115926;
+        }
+      }
+      // Smooth loop edge crossfade (120ms) to avoid clicks at buffer wrap
+      const fade = Math.min(Math.floor(ctx.sampleRate * 0.12), Math.floor(len / 8));
+      for (let i = 0; i < fade; i++) {
+        const w = i / fade;
+        data[len - 1 - i] = data[len - 1 - i] * w + data[fade - 1 - i] * (1 - w);
+      }
+    }
+    return buffer;
+  }
+
+  stopSound({ immediate = false } = {}) {
+    const nodes = this.activeNodes;
+    this.activeNodes = [];
+    this.activeSound = null;
+    if (nodes.length && this.ctx) {
+      const fadeGain = nodes.find((n) => n._isLayerGain);
+      const stopAt = immediate ? this.ctx.currentTime + 0.02 : this.ctx.currentTime + 0.24;
+      if (fadeGain && !immediate) {
+        try {
+          fadeGain.gain.cancelScheduledValues(this.ctx.currentTime);
+          fadeGain.gain.setValueAtTime(fadeGain.gain.value, this.ctx.currentTime);
+          fadeGain.gain.linearRampToValueAtTime(0.0001, stopAt);
+        } catch (_) {}
+      }
+      setTimeout(() => {
+        nodes.forEach((n) => {
+          try { if (typeof n.stop === "function") n.stop(); } catch (_) {}
+          try { n.disconnect(); } catch (_) {}
+        });
+      }, immediate ? 40 : 280);
+    }
+    this.syncUI();
+  }
+
+  startSound(mode) {
+    if (this.activeSound === mode) {
+      this.stopSound();
+      return;
+    }
+    const ctx = this.ensureContext();
+    if (!ctx) {
+      this.showStatus("Your browser blocked offline audio.");
+      return;
+    }
+    this.stopSound({ immediate: true });
+
+    const layerGain = ctx.createGain();
+    layerGain._isLayerGain = true;
+    layerGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    layerGain.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 0.26);
+    layerGain.connect(this.masterGain);
+    this.activeNodes.push(layerGain);
+
+    if (mode === "voice") {
+      // Speech-masking blend: warm brown base + pink speech-band emphasis (300Hz-3.4kHz)
+      const pinkSrc = ctx.createBufferSource();
+      pinkSrc.buffer = this.createNoiseBuffer("pink", 4);
+      pinkSrc.loop = true;
+      const speechFilter = ctx.createBiquadFilter();
+      speechFilter.type = "bandpass";
+      speechFilter.frequency.value = 1050;
+      speechFilter.Q.value = 0.55;
+      const speechGain = ctx.createGain();
+      speechGain.gain.value = 0.85;
+      pinkSrc.connect(speechFilter);
+      speechFilter.connect(speechGain);
+      speechGain.connect(layerGain);
+      pinkSrc.start();
+
+      const brownSrc = ctx.createBufferSource();
+      brownSrc.buffer = this.createNoiseBuffer("brown", 4);
+      brownSrc.loop = true;
+      const lowFilter = ctx.createBiquadFilter();
+      lowFilter.type = "lowpass";
+      lowFilter.frequency.value = 460;
+      const lowGain = ctx.createGain();
+      lowGain.gain.value = 0.6;
+      brownSrc.connect(lowFilter);
+      lowFilter.connect(lowGain);
+      lowGain.connect(layerGain);
+      brownSrc.start();
+      this.activeNodes.push(pinkSrc, speechFilter, speechGain, brownSrc, lowFilter, lowGain);
+    } else if (mode === "rain") {
+      const src = ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer("pink", 5);
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 1550;
+      const rainGain = ctx.createGain();
+      rainGain.gain.value = 0.88;
+      // Gentle natural swell
+      const lfo = ctx.createOscillator();
+      lfo.type = "sine";
+      lfo.frequency.value = 0.14;
+      const lfoDepth = ctx.createGain();
+      lfoDepth.gain.value = 0.16;
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(rainGain.gain);
+      src.connect(filter);
+      filter.connect(rainGain);
+      rainGain.connect(layerGain);
+      src.start();
+      lfo.start();
+      this.activeNodes.push(src, filter, rainGain, lfo, lfoDepth);
+    } else if (mode === "fan") {
+      const src = ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer("brown", 4);
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 580;
+      const fanGain = ctx.createGain();
+      fanGain.gain.value = 0.95;
+      src.connect(filter);
+      filter.connect(fanGain);
+      fanGain.connect(layerGain);
+      src.start();
+      this.activeNodes.push(src, filter, fanGain);
+    }
+
+    this.activeSound = mode;
+    this.syncUI();
+  }
+
+  playSoftChime({ double = false } = {}) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const playTone = (freq, startOffset, dur, peak) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const t0 = ctx.currentTime + startOffset;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.05);
+    };
+    const peak = Math.max(0.04, (this.prefs.volume / 100) * 0.16);
+    playTone(528, 0, 0.9, peak);
+    if (double) playTone(660, 0.24, 1.0, peak * 0.85);
+  }
+
+  cyclePing() {
+    const idx = this.pingOptions.indexOf(this.prefs.pingMinutes);
+    this.prefs.pingMinutes = this.pingOptions[(idx + 1) % this.pingOptions.length];
+    this.savePrefs();
+    this.schedulePing();
+    if (this.prefs.pingMinutes > 0) {
+      this.playSoftChime({ double: false });
+      this.showStatus(`Stay-awake ping ON · every ${this.prefs.pingMinutes}m (soft reminder to sit up & sip water).`, 5000);
+    } else {
+      this.hideStatus();
+    }
+    this.syncUI();
+  }
+
+  schedulePing() {
+    if (this.pingIntervalId) {
+      clearInterval(this.pingIntervalId);
+      this.pingIntervalId = null;
+    }
+    if (this.prefs.pingMinutes > 0) {
+      this.pingIntervalId = setInterval(() => {
+        this.playSoftChime({ double: true });
+        this.showStatus("Stay-awake check · sit straight, blink, take a sip of water.", 10000);
+      }, this.prefs.pingMinutes * 60000);
+    }
+  }
+
+  toggleWakeReset() {
+    if (this.wakeIntervalId) {
+      this.stopWakeReset(true);
+      return;
+    }
+    this.wakeRemaining = 60;
+    this.playSoftChime({ double: false });
+    const updateStep = () => {
+      const s = this.wakeRemaining;
+      let stepMsg = "";
+      if (s > 40) stepMsg = `Wake reset (${s}s) · 1/3 Stand up & drink water`;
+      else if (s > 20) stepMsg = `Wake reset (${s}s) · 2/3 Cold water on face & wrists`;
+      else stepMsg = `Wake reset (${s}s) · 3/3 5 deep breaths & sit straight`;
+      this.showStatus(stepMsg, 0);
+    };
+    updateStep();
+    this.wakeIntervalId = setInterval(() => {
+      this.wakeRemaining -= 1;
+      if (this.wakeRemaining <= 0) {
+        this.stopWakeReset(false);
+        this.playSoftChime({ double: true });
+        this.showStatus("Done — eyes clear, sit straight, solve 1 small step.", 6000);
+        return;
+      }
+      updateStep();
+    }, 1000);
+    this.syncUI();
+  }
+
+  stopWakeReset(clearMsg = true) {
+    if (this.wakeIntervalId) {
+      clearInterval(this.wakeIntervalId);
+      this.wakeIntervalId = null;
+    }
+    this.wakeRemaining = 0;
+    if (clearMsg) this.hideStatus();
+    this.syncUI();
+  }
+
+  showStatus(text, autoHideMs = 6000) {
+    const box = document.getElementById("shield-status");
+    const textEl = document.getElementById("shield-status-text");
+    if (!box || !textEl) return;
+    if (this.statusHideTimeout) {
+      clearTimeout(this.statusHideTimeout);
+      this.statusHideTimeout = null;
+    }
+    textEl.textContent = text;
+    box.hidden = false;
+    if (autoHideMs > 0) {
+      this.statusHideTimeout = setTimeout(() => this.hideStatus(), autoHideMs);
+    }
+  }
+
+  hideStatus() {
+    if (this.statusHideTimeout) {
+      clearTimeout(this.statusHideTimeout);
+      this.statusHideTimeout = null;
+    }
+    const box = document.getElementById("shield-status");
+    if (box) box.hidden = true;
+  }
+
+  syncUI() {
+    document.querySelectorAll("[data-shield-sound]").forEach((btn) => {
+      const on = btn.dataset.shieldSound === this.activeSound;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    const volRow = document.getElementById("shield-vol-row");
+    if (volRow) volRow.hidden = !this.activeSound;
+    const volInput = document.getElementById("shield-volume");
+    const volPct = document.getElementById("shield-vol-pct");
+    if (volInput) volInput.value = String(this.prefs.volume);
+    if (volPct) volPct.textContent = `${this.prefs.volume}%`;
+    const pingBtn = document.getElementById("shield-ping-btn");
+    if (pingBtn) {
+      const on = this.prefs.pingMinutes > 0;
+      pingBtn.textContent = on ? `Ping: ${this.prefs.pingMinutes}m` : "Ping: Off";
+      pingBtn.classList.toggle("is-active", on);
+      pingBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    const wakeBtn = document.getElementById("shield-wake-btn");
+    if (wakeBtn) {
+      const on = !!this.wakeIntervalId;
+      wakeBtn.textContent = on ? "Cancel" : "Wake 60s";
+      wakeBtn.classList.toggle("is-active", on);
+      wakeBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+
+  init() {
+    if (this._bound) return;
+    this._bound = true;
+    document.querySelectorAll("[data-shield-sound]").forEach((btn) => {
+      btn.addEventListener("click", () => this.startSound(btn.dataset.shieldSound));
+    });
+    document.getElementById("shield-sound-off")?.addEventListener("click", () => this.stopSound());
+    document.getElementById("shield-ping-btn")?.addEventListener("click", () => this.cyclePing());
+    document.getElementById("shield-wake-btn")?.addEventListener("click", () => this.toggleWakeReset());
+    document.getElementById("shield-status-close")?.addEventListener("click", () => {
+      if (this.wakeIntervalId) this.stopWakeReset(true);
+      else this.hideStatus();
+    });
+    document.getElementById("shield-volume")?.addEventListener("input", (e) => {
+      const v = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+      this.prefs.volume = v;
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(v / 100, this.ctx.currentTime, 0.04);
+      }
+      const pct = document.getElementById("shield-vol-pct");
+      if (pct) pct.textContent = `${v}%`;
+      this.savePrefs();
+    });
+    this.schedulePing();
+    this.syncUI();
   }
 }
 
