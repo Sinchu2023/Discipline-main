@@ -6807,8 +6807,8 @@ textarea,
   width: 100% !important;
   box-sizing: border-box !important;
   font-size: clamp(3.6rem, 8.5vw, 5.4rem) !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.02em !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
   line-height: 1.05 !important;
   border: 1px solid rgba(255, 255, 255, 0.09) !important;
   border-radius: var(--ux-radius-lg) !important;
