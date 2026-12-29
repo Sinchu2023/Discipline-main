@@ -11483,7 +11483,30 @@ class GraphManager {
       highlightTimeout: null,
     };
   }
+  restoreSavedChartSelections() {
+    const restoreSelect = (el, storageKey) => {
+      if (!el) return;
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved && [...el.options].some((opt) => opt.value === saved)) {
+          el.value = saved;
+        }
+      } catch (_) {}
+    };
+    restoreSelect(this.app.elements["prod-range"], "dt_prod_range");
+    restoreSelect(this.app.elements["prod-filter"], "dt_prod_filter");
+    restoreSelect(this.app.elements["sleep-range"], "dt_sleep_range");
+  }
+  saveChartSelection(storageKey, value) {
+    if (!value) return;
+    try {
+      localStorage.setItem(storageKey, value);
+    } catch (err) {
+      console.warn("Chart selection save skipped:", err);
+    }
+  }
   initialize() {
+    this.restoreSavedChartSelections();
     if (!window.Chart) return;
     this.createCharts();
     this.setupProductivityChartScroll();
@@ -12459,18 +12482,21 @@ class GraphManager {
   }
 
   setupChartControls() {
-    this.app.elements["prod-range"].addEventListener("change", () => {
+    this.app.elements["prod-range"].addEventListener("change", (e) => {
+      this.saveChartSelection("dt_prod_range", e.target.value);
       this.productivityScrollState.windowEndDateKey = null;
       this.updateCharts();
       this.updateYearInsightsVisibility();
     });
-    this.app.elements["prod-filter"]?.addEventListener("change", () => {
+    this.app.elements["prod-filter"]?.addEventListener("change", (e) => {
+      this.saveChartSelection("dt_prod_filter", e.target.value);
       this.updateCharts();
       this.updateYearInsightsVisibility();
     });
-    this.app.elements["sleep-range"]?.addEventListener("change", () =>
-      this.updateCharts(),
-    );
+    this.app.elements["sleep-range"]?.addEventListener("change", (e) => {
+      this.saveChartSelection("dt_sleep_range", e.target.value);
+      this.updateCharts();
+    });
   }
 
   updateYearInsightsVisibility() {
