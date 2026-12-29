@@ -16334,6 +16334,7 @@ class StudyShield {
     this.wakeRemaining = 0;
     this.statusHideTimeout = null;
     this._bound = false;
+    this._bufferCache = {};
   }
 
   loadPrefs() {
@@ -16362,7 +16363,11 @@ class StudyShield {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new AudioCtx({ latencyHint: "playback" });
+      } catch (_) {
+        this.ctx = new AudioCtx();
+      }
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.prefs.volume / 100;
       this.masterGain.connect(this.ctx.destination);
@@ -16373,23 +16378,35 @@ class StudyShield {
     return this.ctx;
   }
 
-  createNoiseBuffer(type, seconds = 4) {
+  createNoiseBuffer(type, seconds = 11) {
+    const cacheKey = `${type}:${seconds}`;
+    if (this._bufferCache[cacheKey]) return this._bufferCache[cacheKey];
     const ctx = this.ctx;
     const len = Math.floor(ctx.sampleRate * seconds);
+    // Equal-power overlap-add crossfade (0.6s) so loop seam is mathematically seamless
+    // with constant loudness (sin² + cos² = 1) — zero pops, zero dips, zero breaks.
+    const fade = Math.min(Math.floor(ctx.sampleRate * 0.6), Math.floor(len / 6));
+    const total = len + fade;
     const buffer = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
-      const data = buffer.getChannelData(ch);
+      const raw = new Float32Array(total);
       if (type === "brown") {
         let lastOut = 0;
-        for (let i = 0; i < len; i++) {
+        let dcX = 0;
+        let dcY = 0;
+        for (let i = 0; i < total; i++) {
           const white = Math.random() * 2 - 1;
           lastOut = (lastOut + 0.02 * white) / 1.02;
-          data[i] = lastOut * 3.1;
+          // Gentle DC blocker keeps random walk centered so loops never thump
+          const x = lastOut * 2.8;
+          dcY = x - dcX + 0.995 * dcY;
+          dcX = x;
+          raw[i] = Math.tanh(dcY);
         }
       } else {
         // Pink noise (-3dB/oct) — natural, soft, masks human voices effectively
         let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-        for (let i = 0; i < len; i++) {
+        for (let i = 0; i < total; i++) {
           const white = Math.random() * 2 - 1;
           b0 = 0.99886 * b0 + white * 0.0555179;
           b1 = 0.99332 * b1 + white * 0.0750759;
@@ -16397,17 +16414,23 @@ class StudyShield {
           b3 = 0.86650 * b3 + white * 0.3104856;
           b4 = 0.55000 * b4 + white * 0.5329522;
           b5 = -0.7616 * b5 - white * 0.0168980;
-          data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.095;
+          const v = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.095;
           b6 = white * 0.115926;
+          raw[i] = Math.tanh(v * 1.15);
         }
       }
-      // Smooth loop edge crossfade (120ms) to avoid clicks at buffer wrap
-      const fade = Math.min(Math.floor(ctx.sampleRate * 0.12), Math.floor(len / 8));
+      const data = buffer.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        data[i] = raw[i];
+      }
       for (let i = 0; i < fade; i++) {
-        const w = i / fade;
-        data[len - 1 - i] = data[len - 1 - i] * w + data[fade - 1 - i] * (1 - w);
+        const t = i / fade;
+        const headGain = Math.sin(t * Math.PI * 0.5);
+        const tailGain = Math.cos(t * Math.PI * 0.5);
+        data[i] = raw[i] * headGain + raw[len + i] * tailGain;
       }
     }
+    this._bufferCache[cacheKey] = buffer;
     return buffer;
   }
 
@@ -16456,8 +16479,9 @@ class StudyShield {
 
     if (mode === "voice") {
       // Speech-masking blend: warm brown base + pink speech-band emphasis (300Hz-3.4kHz)
+      // Prime loop lengths (11s & 13s) prevent any repeating seam or cyclic feel.
       const pinkSrc = ctx.createBufferSource();
-      pinkSrc.buffer = this.createNoiseBuffer("pink", 4);
+      pinkSrc.buffer = this.createNoiseBuffer("pink", 11);
       pinkSrc.loop = true;
       const speechFilter = ctx.createBiquadFilter();
       speechFilter.type = "bandpass";
@@ -16471,7 +16495,7 @@ class StudyShield {
       pinkSrc.start();
 
       const brownSrc = ctx.createBufferSource();
-      brownSrc.buffer = this.createNoiseBuffer("brown", 4);
+      brownSrc.buffer = this.createNoiseBuffer("brown", 13);
       brownSrc.loop = true;
       const lowFilter = ctx.createBiquadFilter();
       lowFilter.type = "lowpass";
@@ -16485,7 +16509,7 @@ class StudyShield {
       this.activeNodes.push(pinkSrc, speechFilter, speechGain, brownSrc, lowFilter, lowGain);
     } else if (mode === "rain") {
       const src = ctx.createBufferSource();
-      src.buffer = this.createNoiseBuffer("pink", 5);
+      src.buffer = this.createNoiseBuffer("pink", 11);
       src.loop = true;
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
@@ -16508,7 +16532,7 @@ class StudyShield {
       this.activeNodes.push(src, filter, rainGain, lfo, lfoDepth);
     } else if (mode === "fan") {
       const src = ctx.createBufferSource();
-      src.buffer = this.createNoiseBuffer("brown", 4);
+      src.buffer = this.createNoiseBuffer("brown", 13);
       src.loop = true;
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
