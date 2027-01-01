@@ -2465,6 +2465,8 @@ class StopwatchManager {
     this._validPaces = [10, 5, 60, 1];
     this.paceSeconds = this.readSavedPace();
     this._digitGlideTimerId = null;
+    this._silkReelRefs = [];
+    this._silkLayoutKey = "";
     this._paceControlsBound = false;
   }
   readSavedPace() {
@@ -2537,41 +2539,127 @@ class StopwatchManager {
     const bucketSec = Math.floor(totalSec / this.paceSeconds) * this.paceSeconds;
     return this.formatElapsed(bucketSec * 1000);
   }
+  buildSilkReel(initialChar, maxDigit) {
+    const reel = document.createElement("span");
+    reel.className = "silk-reel";
+    reel.setAttribute("aria-hidden", "true");
+    const track = document.createElement("span");
+    track.className = "silk-track";
+    for (let d = 0; d <= maxDigit; d++) {
+      const cell = document.createElement("span");
+      cell.className = "silk-digit";
+      cell.textContent = String(d);
+      track.appendChild(cell);
+    }
+    const wrapZero = document.createElement("span");
+    wrapZero.className = "silk-digit";
+    wrapZero.textContent = "0";
+    track.appendChild(wrapZero);
+    reel.appendChild(track);
+    const initNum = Math.min(maxDigit, Math.max(0, Number(initialChar) || 0));
+    track.style.transition = "none";
+    track.style.transform = `translate3d(0, ${-initNum * 1.24}em, 0)`;
+    return { reel, track, maxDigit, index: initNum, wrapTimer: null };
+  }
+  ensureSilkLayout(sw, text) {
+    const groups = text.split(":");
+    const layoutKey = groups.map((g) => g.length).join(":");
+    if (layoutKey === this._silkLayoutKey && this._silkReelRefs.length) return;
+    this._silkLayoutKey = layoutKey;
+    this._silkReelRefs.forEach((r) => { if (r.wrapTimer) clearTimeout(r.wrapTimer); });
+    this._silkReelRefs = [];
+    const wrap = document.createElement("span");
+    wrap.className = "silk-clock";
+    groups.forEach((grp, gIdx) => {
+      if (gIdx > 0) {
+        const sep = document.createElement("span");
+        sep.className = "silk-sep";
+        sep.setAttribute("aria-hidden", "true");
+        sep.textContent = ":";
+        wrap.appendChild(sep);
+      }
+      const pair = document.createElement("span");
+      pair.className = "silk-pair";
+      for (let i = 0; i < grp.length; i++) {
+        const maxDigit = gIdx >= 1 && i === 0 && grp.length === 2 ? 5 : 9;
+        const ref = this.buildSilkReel(grp[i], maxDigit);
+        this._silkReelRefs.push(ref);
+        pair.appendChild(ref.reel);
+      }
+      wrap.appendChild(pair);
+    });
+    sw.textContent = "";
+    sw.appendChild(wrap);
+  }
+  setSilkReelValue(ref, nextChar, animate) {
+    const target = Math.min(ref.maxDigit, Math.max(0, Number(nextChar) || 0));
+    if (ref.wrapTimer) {
+      clearTimeout(ref.wrapTimer);
+      ref.wrapTimer = null;
+      if (ref.index > ref.maxDigit) {
+        ref.track.style.transition = "none";
+        ref.track.style.transform = "translate3d(0, 0, 0)";
+        ref.index = 0;
+        void ref.track.offsetHeight;
+      }
+    }
+    if (ref.index === target && !animate) return;
+    if (!animate) {
+      ref.track.style.transition = "none";
+      ref.track.style.transform = `translate3d(0, ${-target * 1.24}em, 0)`;
+      ref.index = target;
+      return;
+    }
+    if (ref.index === target) return;
+
+    const durationMs = this.paceSeconds === 1 ? 920 : 1150;
+    const easing = this.paceSeconds === 1
+      ? "cubic-bezier(0.45, 0, 0.55, 1)"
+      : "cubic-bezier(0.22, 1, 0.36, 1)";
+    ref.reel.style.setProperty("--silk-ms", `${durationMs}ms`);
+    ref.reel.style.setProperty("--silk-ease", easing);
+    ref.track.style.transition = "";
+
+    const isForwardWrap = ref.index === ref.maxDigit && target === 0;
+    const slideIdx = isForwardWrap ? ref.maxDigit + 1 : target;
+    ref.track.style.transform = `translate3d(0, ${-slideIdx * 1.24}em, 0)`;
+    ref.index = slideIdx;
+
+    if (isForwardWrap) {
+      ref.wrapTimer = setTimeout(() => {
+        ref.wrapTimer = null;
+        ref.track.style.transition = "none";
+        ref.track.style.transform = "translate3d(0, 0, 0)";
+        ref.index = 0;
+        void ref.track.offsetHeight;
+        ref.track.style.transition = "";
+      }, durationMs + 20);
+    }
+  }
   applyDisplayText(newFormatted, { immediate = false } = {}) {
-    const el = this.getDigitsEl();
-    if (!el) return;
+    const sw = this.app.elements["stopwatch"];
+    if (!sw) return;
     if (this._digitGlideTimerId) {
       clearTimeout(this._digitGlideTimerId);
       this._digitGlideTimerId = null;
     }
+    const prevLayout = this._silkLayoutKey;
+    this.ensureSilkLayout(sw, newFormatted);
+    const digitsOnly = newFormatted.replace(/:/g, "");
     const reduceMotion =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (immediate || !this.isRunning || reduceMotion || this.lastRenderedTime === null) {
-      el.classList.remove("is-fade-out", "is-soft-tick");
-      el.textContent = newFormatted;
-      this.lastRenderedTime = newFormatted;
-      return;
+    const shouldAnimate =
+      !immediate &&
+      this.isRunning &&
+      !reduceMotion &&
+      this.lastRenderedTime !== null &&
+      prevLayout === this._silkLayoutKey;
+    for (let i = 0; i < this._silkReelRefs.length; i++) {
+      this.setSilkReelValue(this._silkReelRefs[i], digitsOnly[i] || "0", shouldAnimate);
     }
-    if (this.paceSeconds === 1) {
-      el.textContent = newFormatted;
-      this.lastRenderedTime = newFormatted;
-      el.classList.remove("is-soft-tick");
-      void el.offsetWidth;
-      el.classList.add("is-soft-tick");
-      return;
-    }
-    const fadeOutMs = this.paceSeconds >= 60 ? 400 : this.paceSeconds >= 10 ? 320 : 260;
-    const fadeInMs = this.paceSeconds >= 60 ? 1250 : this.paceSeconds >= 10 ? 1100 : 850;
-    el.style.setProperty("--digit-fade-ms", `${fadeOutMs}ms`);
-    el.classList.add("is-fade-out");
+    sw.setAttribute("aria-label", `Active stopwatch timer ${newFormatted}`);
     this.lastRenderedTime = newFormatted;
-    this._digitGlideTimerId = setTimeout(() => {
-      this._digitGlideTimerId = null;
-      el.textContent = newFormatted;
-      el.style.setProperty("--digit-fade-ms", `${fadeInMs}ms`);
-      requestAnimationFrame(() => el.classList.remove("is-fade-out"));
-    }, fadeOutMs);
   }
 
   getElapsedNow() {

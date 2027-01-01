@@ -161,125 +161,52 @@
         animation: none;
       }
 
-      /* ---- Obsidian 3D Split-Flap Flip Clock ---- */
-      .flip-clock {
+      /* ---- Ultra-Smooth Liquid Silk Odometer (zero jump, zero blink) ---- */
+      .silk-clock {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 0.14em;
-      }
-      .flip-pair {
-        display: inline-flex;
-        align-items: center;
         gap: 0.08em;
       }
-      .flip-sep {
+      .silk-pair {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.02em;
+      }
+      .silk-sep {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        color: rgba(255, 255, 255, 0.42);
-        font-size: 0.76em;
+        color: rgba(255, 255, 255, 0.45);
+        font-size: 0.88em;
         line-height: 1;
-        padding: 0 0.02em;
+        padding: 0 0.04em;
         transform: translateY(-0.04em);
       }
-      .flip-card {
+      .silk-reel {
         position: relative;
-        width: 0.78em;
-        height: 1.24em;
-        perspective: 6em;
-        border-radius: 0.12em;
-        background: #0a0a0d;
-        border: 1px solid rgba(255, 255, 255, 0.11);
-        box-shadow:
-          0 0.1em 0.32em rgba(0, 0, 0, 0.72),
-          inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      }
-      .flip-half {
-        position: absolute;
-        left: 0;
-        width: 100%;
-        height: 50%;
+        width: 0.68em;
+        height: 1.32em;
         overflow: hidden;
-        backface-visibility: hidden;
-        -webkit-backface-visibility: hidden;
+        border-radius: 0.14em;
+        background: rgba(255, 255, 255, 0.025);
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+        mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
       }
-      .flip-half-top {
-        top: 0;
-        border-radius: 0.11em 0.11em 0 0;
-        background: linear-gradient(180deg, #141419 0%, #0d0d11 100%);
+      .silk-track {
+        display: flex;
+        flex-direction: column;
+        transform: translate3d(0, 0, 0);
+        will-change: transform;
+        transition: transform var(--silk-ms, 920ms) var(--silk-ease, cubic-bezier(0.45, 0, 0.55, 1));
       }
-      .flip-half-bottom {
-        bottom: 0;
-        border-radius: 0 0 0.11em 0.11em;
-        background: linear-gradient(180deg, #09090c 0%, #101015 100%);
-      }
-      .flip-glyph {
-        position: absolute;
-        left: 0;
-        width: 100%;
-        height: 200%;
+      .silk-digit {
+        height: 1.32em;
+        line-height: 1.32em;
         display: flex;
         align-items: center;
         justify-content: center;
-        line-height: 1;
         color: #f6f6f8;
-      }
-      .flip-half-top .flip-glyph {
-        top: 0;
-      }
-      .flip-half-bottom .flip-glyph {
-        top: -100%;
-      }
-      /* Mechanical split hinge seam */
-      .flip-card::after {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: calc(50% - 1px);
-        height: 2px;
-        background: rgba(0, 0, 0, 0.88);
-        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05);
-        z-index: 6;
-        pointer-events: none;
-      }
-      .flip-flap-top {
-        z-index: 4;
-        transform-origin: center bottom;
-        will-change: transform, filter;
-      }
-      .flip-flap-bottom {
-        z-index: 3;
-        transform-origin: center top;
-        transform: rotateX(90deg);
-        will-change: transform, filter;
-      }
-      @keyframes flipTopFall {
-        0% {
-          transform: rotateX(0deg);
-          filter: brightness(1);
-        }
-        100% {
-          transform: rotateX(-90deg);
-          filter: brightness(0.42);
-        }
-      }
-      @keyframes flipBottomSettle {
-        0% {
-          transform: rotateX(90deg);
-          filter: brightness(0.5);
-        }
-        100% {
-          transform: rotateX(0deg);
-          filter: brightness(1);
-        }
-      }
-      .flip-card.is-flipping .flip-flap-top {
-        animation: flipTopFall var(--flip-half-ms, 360ms) cubic-bezier(0.36, 0.02, 0.72, 0.4) forwards;
-      }
-      .flip-card.is-flipping .flip-flap-bottom {
-        animation: flipBottomSettle var(--flip-half-ms, 360ms) cubic-bezier(0.22, 0.61, 0.36, 1) var(--flip-half-ms, 360ms) forwards;
       }
       .timer-pace-bar {
         display: flex;
@@ -330,8 +257,7 @@
       }
       @media (prefers-reduced-motion: reduce) {
         .timer-display.running,
-        .flip-card.is-flipping .flip-flap-top,
-        .flip-card.is-flipping .flip-flap-bottom {
+        .silk-track {
           animation: none !important;
           transition: none !important;
         }
@@ -569,7 +495,7 @@
       <button type="button" class="timer-pace-btn is-active" data-pace="10" aria-pressed="true" title="Calm updates every 10 real seconds (exact time saved on stop)">10s</button>
       <button type="button" class="timer-pace-btn" data-pace="5" aria-pressed="false" title="Updates every 5 real seconds (exact time saved on stop)">5s</button>
       <button type="button" class="timer-pace-btn" data-pace="60" aria-pressed="false" title="Hide seconds — update every minute (exact time saved on stop)">1m</button>
-      <button type="button" class="timer-pace-btn" data-pace="1" aria-pressed="false" title="Soft 1-second dissolve">1s</button>
+      <button type="button" class="timer-pace-btn" data-pace="1" aria-pressed="false" title="Continuous liquid silk roll (feels seamless)">1s</button>
     </div>
 
     <div class="sync-status" id="sync-status">
@@ -717,52 +643,59 @@
       return 10; // Calm 10s default
     })();
     let lastDisplayedText = null;
-    let flipCardRefs = [];
-    let flipLayoutKey = '';
+    let silkReelRefs = [];
+    let silkLayoutKey = '';
 
-    function buildFlipCard(initialChar) {
-      const card = document.createElement('span');
-      card.className = 'flip-card';
-      card.setAttribute('aria-hidden', 'true');
-      card.innerHTML =
-        `<span class="flip-half flip-half-top"><span class="flip-glyph">${initialChar}</span></span>` +
-        `<span class="flip-half flip-half-bottom"><span class="flip-glyph">${initialChar}</span></span>` +
-        `<span class="flip-half flip-half-top flip-flap-top"><span class="flip-glyph">${initialChar}</span></span>` +
-        `<span class="flip-half flip-half-bottom flip-flap-bottom"><span class="flip-glyph">${initialChar}</span></span>`;
-      return {
-        card,
-        value: initialChar,
-        timer: null,
-        staticTop: card.children[0].firstChild,
-        staticBottom: card.children[1].firstChild,
-        flapTop: card.children[2].firstChild,
-        flapBottom: card.children[3].firstChild,
-      };
+    // Each reel holds 0..maxDigit plus a trailing duplicate '0' so wrapping (9->0 or 5->0)
+    // glides 1 step forward seamlessly — never rewinding backwards.
+    function buildSilkReel(initialChar, maxDigit) {
+      const reel = document.createElement('span');
+      reel.className = 'silk-reel';
+      reel.setAttribute('aria-hidden', 'true');
+      const track = document.createElement('span');
+      track.className = 'silk-track';
+      for (let d = 0; d <= maxDigit; d++) {
+        const cell = document.createElement('span');
+        cell.className = 'silk-digit';
+        cell.textContent = String(d);
+        track.appendChild(cell);
+      }
+      const wrapZero = document.createElement('span');
+      wrapZero.className = 'silk-digit';
+      wrapZero.textContent = '0';
+      track.appendChild(wrapZero);
+      reel.appendChild(track);
+      const initNum = Math.min(maxDigit, Math.max(0, Number(initialChar) || 0));
+      track.style.transition = 'none';
+      track.style.transform = `translate3d(0, ${-initNum * 1.32}em, 0)`;
+      return { reel, track, maxDigit, index: initNum, wrapTimer: null };
     }
 
-    function ensureFlipLayout(text) {
+    function ensureSilkLayout(text) {
       const groups = text.split(':');
       const layoutKey = groups.map((g) => g.length).join(':');
-      if (layoutKey === flipLayoutKey && flipCardRefs.length) return;
-      flipLayoutKey = layoutKey;
-      flipCardRefs.forEach((r) => { if (r.timer) clearTimeout(r.timer); });
-      flipCardRefs = [];
+      if (layoutKey === silkLayoutKey && silkReelRefs.length) return;
+      silkLayoutKey = layoutKey;
+      silkReelRefs.forEach((r) => { if (r.wrapTimer) clearTimeout(r.wrapTimer); });
+      silkReelRefs = [];
       const wrap = document.createElement('span');
-      wrap.className = 'flip-clock';
+      wrap.className = 'silk-clock';
       groups.forEach((grp, gIdx) => {
         if (gIdx > 0) {
           const sep = document.createElement('span');
-          sep.className = 'flip-sep';
+          sep.className = 'silk-sep';
           sep.setAttribute('aria-hidden', 'true');
           sep.textContent = ':';
           wrap.appendChild(sep);
         }
         const pair = document.createElement('span');
-        pair.className = 'flip-pair';
-        for (const ch of grp) {
-          const ref = buildFlipCard(ch);
-          flipCardRefs.push(ref);
-          pair.appendChild(ref.card);
+        pair.className = 'silk-pair';
+        for (let i = 0; i < grp.length; i++) {
+          // Tens place of minutes/seconds wraps cleanly at 5 -> 0
+          const maxDigit = gIdx >= 1 && i === 0 && grp.length === 2 ? 5 : 9;
+          const ref = buildSilkReel(grp[i], maxDigit);
+          silkReelRefs.push(ref);
+          pair.appendChild(ref.reel);
         }
         wrap.appendChild(pair);
       });
@@ -770,40 +703,53 @@
       elements.timerDisplay.appendChild(wrap);
     }
 
-    function setFlipCardValue(ref, nextChar, animate) {
-      if (ref.value === nextChar && !animate) return;
-      if (ref.timer) {
-        clearTimeout(ref.timer);
-        ref.timer = null;
+    function setSilkReelValue(ref, nextChar, animate) {
+      const target = Math.min(ref.maxDigit, Math.max(0, Number(nextChar) || 0));
+      if (ref.wrapTimer) {
+        clearTimeout(ref.wrapTimer);
+        ref.wrapTimer = null;
+        if (ref.index > ref.maxDigit) {
+          ref.track.style.transition = 'none';
+          ref.track.style.transform = 'translate3d(0, 0, 0)';
+          ref.index = 0;
+          void ref.track.offsetHeight;
+        }
       }
-      if (!animate || ref.value === nextChar) {
-        ref.card.classList.remove('is-flipping');
-        ref.staticTop.textContent = nextChar;
-        ref.staticBottom.textContent = nextChar;
-        ref.flapTop.textContent = nextChar;
-        ref.flapBottom.textContent = nextChar;
-        ref.value = nextChar;
+      if (ref.index === target && !animate) return;
+      if (!animate) {
+        ref.track.style.transition = 'none';
+        ref.track.style.transform = `translate3d(0, ${-target * 1.32}em, 0)`;
+        ref.index = target;
         return;
       }
-      const prevChar = ref.value;
-      const halfMs = paceSeconds >= 10 ? 380 : paceSeconds >= 5 ? 320 : 260;
-      ref.card.style.setProperty('--flip-half-ms', `${halfMs}ms`);
-      // Top static reveals next digit; bottom static holds previous digit
-      ref.staticTop.textContent = nextChar;
-      ref.staticBottom.textContent = prevChar;
-      // Top flap folds down carrying previous digit; bottom flap lands carrying next digit
-      ref.flapTop.textContent = prevChar;
-      ref.flapBottom.textContent = nextChar;
-      ref.card.classList.remove('is-flipping');
-      void ref.card.offsetWidth;
-      ref.card.classList.add('is-flipping');
-      ref.value = nextChar;
-      ref.timer = setTimeout(() => {
-        ref.timer = null;
-        ref.staticBottom.textContent = nextChar;
-        ref.flapTop.textContent = nextChar;
-        ref.card.classList.remove('is-flipping');
-      }, halfMs * 2 + 40);
+      if (ref.index === target) return;
+
+      // 1s mode glides continuously across nearly the entire second (920ms ease-in-out).
+      // Calm 5s/10s/1m modes use an even gentler silk glide (1150ms).
+      const durationMs = paceSeconds === 1 ? 920 : 1150;
+      const easing = paceSeconds === 1
+        ? 'cubic-bezier(0.45, 0, 0.55, 1)'
+        : 'cubic-bezier(0.22, 1, 0.36, 1)';
+      ref.reel.style.setProperty('--silk-ms', `${durationMs}ms`);
+      ref.reel.style.setProperty('--silk-ease', easing);
+      ref.track.style.transition = '';
+
+      // Wrap forward (9->0 or 5->0) using duplicate trailing 0 so it never rewinds backwards
+      const isForwardWrap = ref.index === ref.maxDigit && target === 0;
+      const slideIdx = isForwardWrap ? ref.maxDigit + 1 : target;
+      ref.track.style.transform = `translate3d(0, ${-slideIdx * 1.32}em, 0)`;
+      ref.index = slideIdx;
+
+      if (isForwardWrap) {
+        ref.wrapTimer = setTimeout(() => {
+          ref.wrapTimer = null;
+          ref.track.style.transition = 'none';
+          ref.track.style.transform = 'translate3d(0, 0, 0)';
+          ref.index = 0;
+          void ref.track.offsetHeight;
+          ref.track.style.transition = '';
+        }, durationMs + 20);
+      }
     }
 
     function formatDisplayTime(ms, isRunning) {
@@ -819,14 +765,14 @@
     }
 
     function applyTimerDigits(nextText, { immediate = false } = {}) {
-      const prevLayout = flipLayoutKey;
-      ensureFlipLayout(nextText);
+      const prevLayout = silkLayoutKey;
+      ensureSilkLayout(nextText);
       const digitsOnly = nextText.replace(/:/g, '');
       const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       const isRunning = timerState.status === 'running';
-      const shouldAnimate = !immediate && isRunning && !reduceMotion && lastDisplayedText !== null && prevLayout === flipLayoutKey;
-      for (let i = 0; i < flipCardRefs.length; i++) {
-        setFlipCardValue(flipCardRefs[i], digitsOnly[i] || '0', shouldAnimate);
+      const shouldAnimate = !immediate && isRunning && !reduceMotion && lastDisplayedText !== null && prevLayout === silkLayoutKey;
+      for (let i = 0; i < silkReelRefs.length; i++) {
+        setSilkReelValue(silkReelRefs[i], digitsOnly[i] || '0', shouldAnimate);
       }
       elements.timerDisplay.setAttribute('aria-label', nextText);
       lastDisplayedText = nextText;

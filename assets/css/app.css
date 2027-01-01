@@ -6827,11 +6827,60 @@ textarea,
   .stopwatch-display,
   #stopwatch,
   .timer-digits,
+  .silk-track,
   .active-task-pulse-dot,
   .shadow-goal-item.mission-active-now .mission-title::before {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ============================================================================
+   Ultra-Smooth Liquid Silk Odometer (zero jump, zero blink)
+   ============================================================================ */
+.silk-clock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.05em;
+}
+.silk-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.01em;
+}
+.silk-sep {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.48);
+  font-size: 0.88em;
+  line-height: 1;
+  padding: 0 0.03em;
+  transform: translateY(-0.04em);
+}
+.silk-reel {
+  position: relative;
+  width: 0.68em;
+  height: 1.24em;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+}
+.silk-track {
+  display: flex;
+  flex-direction: column;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  transition: transform var(--silk-ms, 920ms) var(--silk-ease, cubic-bezier(0.45, 0, 0.55, 1));
+}
+.silk-digit {
+  height: 1.24em;
+  line-height: 1.24em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #f6f6f8;
 }
 
 /* ============================================================================
