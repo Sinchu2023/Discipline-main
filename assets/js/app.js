@@ -9210,12 +9210,11 @@ class ShadowEngine {
       const ms = Math.max(0, end - now);
       const h = String(Math.floor(ms / 3600000)).padStart(2, "0");
       const m = String(Math.floor((ms % 3600000) / 60000)).padStart(2, "0");
-      const s = String(Math.floor((ms % 60000) / 1000)).padStart(2, "0");
-      expiryEl.textContent = `${h}:${m}:${s}`;
+      expiryEl.textContent = `${h}h ${m}m`;
     };
     if (this.penaltyCountdownTimer) clearInterval(this.penaltyCountdownTimer);
     updateCountdown();
-    this.penaltyCountdownTimer = setInterval(updateCountdown, 1000);
+    this.penaltyCountdownTimer = setInterval(updateCountdown, 60000);
 
 
 
@@ -12547,10 +12546,10 @@ class GraphManager {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: { duration: 620, easing: "easeOutQuart" },
+        animation: false,
         transitions: {
-          active: { animation: { duration: 360, easing: "easeOutQuart" } },
-          resize: { animation: { duration: 420, easing: "easeOutQuart" } },
+          active: { animation: { duration: 0 } },
+          resize: { animation: { duration: 0 } },
         },
         plugins: {
           legend: { display: false },
@@ -12600,7 +12599,7 @@ class GraphManager {
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          animation: { duration: 560, easing: "easeOutQuart" },
+          animation: false,
           plugins: {
             legend: { display: false },
             tooltip: {
@@ -17402,13 +17401,19 @@ class JarvisBridgeClient {
     };
   }
 
+  startPolling() {
+    if (this._pollTimer) clearInterval(this._pollTimer);
+    this._pollTimer = null;
+    if (!this.getToken()) return;
+    this._pollTimer = setInterval(() => {
+      if (document.visibilityState === "visible" && this.getToken()) this.pollEvents();
+    }, 15000);
+  }
+
   initialize() {
     this.bindSettingsModal();
-    if (this._pollTimer) clearInterval(this._pollTimer);
-    this._pollTimer = setInterval(() => {
-      if (document.visibilityState === "visible") this.pollEvents();
-    }, 15000);
     if (this.getToken()) {
+      this.startPolling();
       this.schedulePush(1200);
       this.pollEvents();
     }
@@ -17688,6 +17693,7 @@ class JarvisBridgeClient {
         return;
       }
       this.setToken(val);
+      this.startPolling();
       setStatus("Testing connection...", null);
       const res = await this.checkHealth();
       if (res.ok) {
@@ -17701,6 +17707,7 @@ class JarvisBridgeClient {
     });
     clearBtn?.addEventListener("click", () => {
       this.setToken("");
+      this.stop();
       if (input) input.value = "";
       setStatus("Disconnected — token cleared.", null);
     });
