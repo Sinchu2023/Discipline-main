@@ -66,7 +66,6 @@
         border-radius: 12px;
         border: 1px solid var(--border);
         box-shadow: var(--shadow);
-        backdrop-filter: blur(10px);
         position: relative;
         z-index: 1000;
       }
@@ -467,7 +466,6 @@
         border-radius: 12px;
         padding: 0.75rem 0.95rem;
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), 0 0 12px rgba(34, 197, 94, 0.08);
-        backdrop-filter: blur(8px);
         transition: border-color 0.25s ease, box-shadow 0.25s ease;
       }
       .active-task-card:hover {
@@ -491,7 +489,6 @@
         border-radius: 50%;
         background: #22c55e;
         box-shadow: 0 0 8px #22c55e;
-        animation: activeTaskPulse 1.8s infinite;
       }
       @keyframes activeTaskPulse {
         0%, 100% {
@@ -952,7 +949,6 @@
         vertical-align: middle;
         color: var(--success);
         margin-right: 6px;
-        animation: mission-pulse 5.5s ease-in-out infinite;
         display: inline-block;
       }
       @keyframes mission-pulse {
@@ -974,7 +970,6 @@
           0 0 0 1px rgba(255, 196, 35, 0.18),
           0 2px 14px rgba(212, 160, 23, 0.25),
           inset 0 1px 0 rgba(255, 220, 80, 0.15) !important;
-        animation: gold-shimmer 3s ease-in-out infinite;
       }
       @keyframes gold-shimmer {
         0%, 100% { box-shadow: 0 0 0 1px rgba(255,196,35,0.18), 0 2px 14px rgba(212,160,23,0.25), inset 0 1px 0 rgba(255,220,80,0.15); }
@@ -1219,7 +1214,6 @@
           transform 350ms ease,
           box-shadow 350ms ease,
           border-color 350ms ease;
-        will-change: transform, box-shadow;
       }
       .graph-card:hover {
         transform: translateY(-2px);
@@ -1361,7 +1355,6 @@
         justify-content: center;
         align-items: center;
         z-index: 1000;
-        backdrop-filter: blur(5px);
       }
       .streak-popup {
         background: linear-gradient(135deg, #1a1a1a, #222);
@@ -3172,7 +3165,6 @@
   background-color: #c8860a !important;
   border-color: rgba(255, 210, 60, 0.80) !important;
   box-shadow: 0 0 7px rgba(212, 160, 23, 0.85), 0 0 2px rgba(255, 220, 80, 0.6) !important;
-  animation: heatmap-gold-pulse 7s ease-in-out infinite;
 }
 @keyframes heatmap-gold-pulse {
   0%, 100% { box-shadow: 0 0 6px rgba(212, 160, 23, 0.7), 0 0 2px rgba(255, 220, 80, 0.45); }
@@ -3817,7 +3809,7 @@ input {
 }
 
 .shadow-goal-item.mission-active-now .mission-title::before {
-  animation: mission-pulse 5.5s var(--ease-smooth) infinite;
+  animation: none;
 }
 
 .shadow-new-standard {
@@ -4197,7 +4189,6 @@ header {
   border-radius: 50%;
   background: #28b463;
   box-shadow: 0 0 6px #28b463;
-  animation: master-pulse 2.2s ease-in-out infinite;
   flex-shrink: 0;
 }
 
@@ -4507,7 +4498,6 @@ header {
   align-items: center;
   gap: 12px;
   text-align: center;
-  animation: ss-float 12s ease-in-out infinite alternate;
   max-width: 640px;
   padding: 0 24px;
 }
@@ -4604,8 +4594,6 @@ header {
   font-weight: 600;
   letter-spacing: 0.05em;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
   user-select: none;
@@ -4677,11 +4665,9 @@ body {
 
 /* Glass void-black header */
 header {
-  background: rgba(5, 5, 6, 0.88);
+  background: rgba(5, 5, 6, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.068);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   transition: var(--transition);
 }
 
@@ -4801,18 +4787,14 @@ header {
 /* Menus & modals — true void glass */
 .profile-menu,
 .pipeline-menu {
-  background: rgba(6, 6, 8, 0.96);
+  background: rgba(6, 6, 8, 0.98);
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   animation: ag-menu-in 180ms var(--ease-smooth);
 }
 
 .modal-overlay {
-  background: rgba(0, 0, 0, 0.86);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(0, 0, 0, 0.9);
 }
 
 .modal {
@@ -6813,8 +6795,8 @@ textarea,
   border: 1px solid rgba(255, 255, 255, 0.09) !important;
   border-radius: var(--ux-radius-lg) !important;
   background: #050506 !important;
-  animation: calmStopwatchBreathe 9s ease-in-out infinite;
-  transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1), text-shadow 1.2s ease;
+  text-shadow: none !important;
+  animation: none !important;
 }
 .active-task-pulse-dot {
   animation-duration: 6s !important;
@@ -6864,14 +6846,29 @@ textarea,
   width: 0.68em;
   height: 1.24em;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+}
+.silk-reel::before,
+.silk-reel::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 22%;
+  pointer-events: none;
+  z-index: 2;
+}
+.silk-reel::before {
+  top: 0;
+  background: linear-gradient(to bottom, #050506 0%, rgba(5, 5, 6, 0) 100%);
+}
+.silk-reel::after {
+  bottom: 0;
+  background: linear-gradient(to top, #050506 0%, rgba(5, 5, 6, 0) 100%);
 }
 .silk-track {
   display: flex;
   flex-direction: column;
   transform: translate3d(0, 0, 0);
-  will-change: transform;
   transition: transform var(--silk-ms, 920ms) var(--silk-ease, cubic-bezier(0.45, 0, 0.55, 1));
 }
 .silk-digit {
@@ -6888,7 +6885,6 @@ textarea,
    ============================================================================ */
 .timer-digits {
   display: inline-block;
-  will-change: opacity, transform;
   transition:
     opacity var(--digit-fade-ms, 1050ms) cubic-bezier(0.22, 1, 0.36, 1),
     transform var(--digit-fade-ms, 1050ms) cubic-bezier(0.22, 1, 0.36, 1);

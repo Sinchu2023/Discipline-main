@@ -10832,7 +10832,7 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
         return;
       }
       this.syncMissionFromRoadmap({ skipRender: true, rebuild: false });
-    }, 1000);
+    }, 15000);
     this.scheduleMissionBoundaryPulse();
   }
 
