@@ -8,11 +8,24 @@
     <link rel="manifest" href="manifest.json" />
     <title>Discipline Tracker Pro</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' x='8' font-size='48'%3E%E2%8F%B1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <style>html,body{background:#050506;color:#f4f4f6;margin:0;font-family:system-ui,-apple-system,sans-serif}#login-gate{background:#050506;color:#f4f4f6}#app-container{background:#050506}</style>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2027-01-02-lite" />
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+    <link rel="modulepreload" href="assets/js/app.js?v=2027-01-02-parsefix" />
+    <link rel="modulepreload" href="firebase-service.js?v=2027-01-02-fast" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2027-01-02-fast" fetchpriority="high" />
+    <link rel="stylesheet" data-async-css href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" />
+    <link rel="stylesheet" data-async-css href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
+      <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    </noscript>
+    <script>
+      document.querySelectorAll('link[data-async-css]').forEach(function(link) {
+        if (link.sheet) { link.media = 'all'; return; }
+        link.addEventListener('load', function() { link.media = 'all'; }, { once: true });
+      });
+    </script>
   </head>
   <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -319,7 +332,7 @@
                   <span class="active-task-pulse-dot"></span>
                   <span class="active-task-status-label">ACTIVE TASK</span>
                 </div>
-                <a href="./fullscreen-timer/index.html?v=2027-01-02-lite" target="_blank" class="active-task-fullscreen-btn" title="Open Fullscreen Timer">
+                <a href="./fullscreen-timer/index.html?v=2027-01-02-fast" target="_blank" class="active-task-fullscreen-btn" title="Open Fullscreen Timer">
                   <i class="fas fa-expand"></i>
                   <span>Fullscreen</span>
                 </a>
@@ -1227,11 +1240,9 @@
       </div>
     </div>
 
-    <script defer src="update-check.js?v=2027-01-02-lite"></script>
-    <!-- SheetJS for Excel export (deferred, does not block auth) -->
-    <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-    <script type="module" src="firebase-service.js?v=2027-01-02-v2"></script>
+    <script defer src="update-check.js?v=2027-01-02-fast"></script>
+    <script type="module" src="firebase-service.js?v=2027-01-02-fast"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2027-01-02-lite"></script>
+    <script type="module" src="assets/js/app.js?v=2027-01-02-parsefix"></script>
   </body>
 </html>

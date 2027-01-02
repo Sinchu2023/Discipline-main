@@ -692,6 +692,7 @@ class FirebaseCloudManager {
         this.detachStudyPlanListener();
         this.detachClosedLoopListener();
         this.user = user || null;
+        this._showingCachedSession = false;
         if (user) {
           this._offlineMode = false;
           try { sessionStorage.removeItem("dt_offline_mode"); } catch (_) {}
@@ -700,7 +701,7 @@ class FirebaseCloudManager {
         this.renderAuthState();
         if (!user) return;
         try {
-          await this.bootstrapUserData();
+          // Attach listeners immediately & run parallel cloud bootstrap without blocking UI
           this.listenToTimerState();
           this.listenToTasks();
           this.listenToRoadmap();
@@ -708,11 +709,10 @@ class FirebaseCloudManager {
           this.listenToUserState();
           this.listenToStudyPlan();
           this.listenToClosedLoop();
+          await this.bootstrapUserData();
         } catch (error) {
           console.error("Post-login bootstrap failed:", error);
-          alert(
-            "Login succeeded, but cloud data sync failed. Check Firestore rules and browser console.",
-          );
+          this.app.showToast?.("Cloud sync unavailable — showing local data");
         }
       },
     );
@@ -907,8 +907,31 @@ class FirebaseCloudManager {
     if (status) { status.textContent = ""; status.classList.remove("visible"); }
   }
 
+  showCachedSessionImmediately() {
+    if (this.user || this._offlineMode) return false;
+    const cachedUser = this.app.loadFromStorage(CONFIG.STORAGE_KEYS.FIREBASE_USER);
+    if (!cachedUser || (!cachedUser.uid && !cachedUser.email)) return false;
+    this._showingCachedSession = true;
+    const loginGate = document.getElementById("login-gate");
+    const appContainer = document.getElementById("app-container");
+    const motivationContainer = document.getElementById("motivation-container");
+    const loginBtn = this.app.elements["google-login-btn"];
+    const logoutBtn = this.app.elements["google-logout-btn"];
+    const nameEl = this.app.elements["auth-user-name"];
+    const profileMenu = this.app.elements["profile-menu-container"];
+    if (loginGate) loginGate.classList.add("hidden");
+    if (appContainer) appContainer.style.display = "block";
+    if (motivationContainer) motivationContainer.style.display = "none";
+    if (loginBtn) loginBtn.style.display = "none";
+    if (profileMenu) profileMenu.style.display = "block";
+    if (logoutBtn) logoutBtn.style.display = "inline-flex";
+    if (nameEl) nameEl.textContent = cachedUser.displayName || cachedUser.email || "";
+    return true;
+  }
+
   enterOfflineMode() {
     this._offlineMode = true;
+    this._showingCachedSession = false;
     try { sessionStorage.setItem("dt_offline_mode", "1"); } catch (_) {}
     const loginGate = document.getElementById("login-gate");
     const appContainer = document.getElementById("app-container");
@@ -973,7 +996,7 @@ class FirebaseCloudManager {
         this.app.state.favorites = [];
         this.app.state.activeTask = null;
         Object.keys(CONFIG.STORAGE_KEYS).forEach(k => {
-          if (k !== "FIREBASE_USER") localStorage.removeItem(CONFIG.STORAGE_KEYS[k]);
+          localStorage.removeItem(CONFIG.STORAGE_KEYS[k]);
         });
       }
     }
@@ -1054,74 +1077,9 @@ class FirebaseCloudManager {
     this.isHydratingCloudState = true;
     try {
       const ref = this.userDoc();
-      const snap = await window.FirebaseServices.getDoc(ref);
-      if (!snap.exists()) {
-        await window.FirebaseServices.setDoc(
-          ref,
-          {
-            profile: {
-              uid: this.user.uid,
-              email: this.user.email || "",
-              displayName: this.user.displayName || "",
-            },
-            roadmap: {
-              currentDay: 1,
-              module: "MODULE 1 — FOUNDATIONS",
-              completedDays: [],
-            },
-            revision: { status: "pending", timeSpent: 0 },
-            flowProtocol: this.app.flowEngine?.state || { byDate: {} },
-            shadowAvg: this.app.shadowEngine?.shadowSevenDayAverage || 0,
-            roadmapPromptDraft:
-              this.app.loadFromStorage(CONFIG.STORAGE_KEYS.ROADMAP_PROMPT_DRAFT) || "",
-            roadmapResponseDraft:
-              this.app.loadFromStorage(CONFIG.STORAGE_KEYS.ROADMAP_RESPONSE_DRAFT) || "",
-            taskPromptDraft:
-              this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_PROMPT_DRAFT) || "",
-            taskResponseDraft:
-              this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT) || "",
-            taskResponseDraftSunday:
-              this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY) || "",
-            updatedAt: Date.now(),
-          },
-          { merge: true },
-        );
-      }
-
-      const data = snap.exists() ? snap.data() || {} : {};
-      if (data.flowProtocol) this.app.flowEngine.state = data.flowProtocol;
-      // Preserve fresh local mission checks; missionChecks doc is the live source of truth (not stale userDoc.trainerState).
-      if (Number.isFinite(data.shadowAvg))
-        this.app.shadowEngine.shadowSevenDayAverage = data.shadowAvg;
-      this.app.saveToStorage(
-        CONFIG.STORAGE_KEYS.ROADMAP_PROMPT_DRAFT,
-        typeof data.roadmapPromptDraft === "string" ? data.roadmapPromptDraft : "",
-        { syncCloud: false },
-      );
-      this.app.saveToStorage(
-        CONFIG.STORAGE_KEYS.ROADMAP_RESPONSE_DRAFT,
-        typeof data.roadmapResponseDraft === "string" ? data.roadmapResponseDraft : "",
-        { syncCloud: false },
-      );
-      this.app.saveToStorage(
-        CONFIG.STORAGE_KEYS.TASK_PROMPT_DRAFT,
-        typeof data.taskPromptDraft === "string" ? data.taskPromptDraft : "",
-        { syncCloud: false },
-      );
-      this.app.saveToStorage(
-        CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT,
-        typeof data.taskResponseDraft === "string" ? data.taskResponseDraft : "",
-        { syncCloud: false },
-      );
-      if (typeof data.taskResponseDraftSunday === "string") {
-        this.app.saveToStorage(
-          CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY,
-          data.taskResponseDraftSunday,
-          { syncCloud: false },
-        );
-      }
-
-      await Promise.all([
+      // Parallel cloud bootstrap — zero sequential waterfall
+      const [userRes] = await Promise.allSettled([
+        window.FirebaseServices.getDoc(ref),
         this.hydrateTasksFromCloudIfNeeded(),
         this.hydrateFavoritesFromCloudIfNeeded(),
         this.hydrateRoadmapFromCloudIfNeeded(),
@@ -1129,10 +1087,81 @@ class FirebaseCloudManager {
         this.hydrateClosedLoopFromCloudIfNeeded(),
       ]);
 
-      this.app.taskManager.initialize();
-      this.app.trainerEngine.refresh();
+      if (userRes.status === "fulfilled" && userRes.value) {
+        const snap = userRes.value;
+        if (!snap.exists()) {
+          window.FirebaseServices.setDoc(
+            ref,
+            {
+              profile: {
+                uid: this.user.uid,
+                email: this.user.email || "",
+                displayName: this.user.displayName || "",
+              },
+              roadmap: {
+                currentDay: 1,
+                module: "MODULE 1 — FOUNDATIONS",
+                completedDays: [],
+              },
+              revision: { status: "pending", timeSpent: 0 },
+              flowProtocol: this.app.flowEngine?.state || { byDate: {} },
+              shadowAvg: this.app.shadowEngine?.shadowSevenDayAverage || 0,
+              roadmapPromptDraft:
+                this.app.loadFromStorage(CONFIG.STORAGE_KEYS.ROADMAP_PROMPT_DRAFT) || "",
+              roadmapResponseDraft:
+                this.app.loadFromStorage(CONFIG.STORAGE_KEYS.ROADMAP_RESPONSE_DRAFT) || "",
+              taskPromptDraft:
+                this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_PROMPT_DRAFT) || "",
+              taskResponseDraft:
+                this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT) || "",
+              taskResponseDraftSunday:
+                this.app.loadFromStorage(CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY) || "",
+              updatedAt: Date.now(),
+            },
+            { merge: true },
+          ).catch((e) => console.warn("Initial user doc write failed:", e));
+        } else {
+          const data = snap.data() || {};
+          if (data.flowProtocol) this.app.flowEngine.state = data.flowProtocol;
+          // Preserve fresh local mission checks; missionChecks doc is the live source of truth (not stale userDoc.trainerState).
+          if (Number.isFinite(data.shadowAvg))
+            this.app.shadowEngine.shadowSevenDayAverage = data.shadowAvg;
+          this.app.saveToStorage(
+            CONFIG.STORAGE_KEYS.ROADMAP_PROMPT_DRAFT,
+            typeof data.roadmapPromptDraft === "string" ? data.roadmapPromptDraft : "",
+            { syncCloud: false },
+          );
+          this.app.saveToStorage(
+            CONFIG.STORAGE_KEYS.ROADMAP_RESPONSE_DRAFT,
+            typeof data.roadmapResponseDraft === "string" ? data.roadmapResponseDraft : "",
+            { syncCloud: false },
+          );
+          this.app.saveToStorage(
+            CONFIG.STORAGE_KEYS.TASK_PROMPT_DRAFT,
+            typeof data.taskPromptDraft === "string" ? data.taskPromptDraft : "",
+            { syncCloud: false },
+          );
+          this.app.saveToStorage(
+            CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT,
+            typeof data.taskResponseDraft === "string" ? data.taskResponseDraft : "",
+            { syncCloud: false },
+          );
+          if (typeof data.taskResponseDraftSunday === "string") {
+            this.app.saveToStorage(
+              CONFIG.STORAGE_KEYS.TASK_RESPONSE_DRAFT_SUNDAY,
+              data.taskResponseDraftSunday,
+              { syncCloud: false },
+            );
+          }
+        }
+      } else if (userRes.status === "rejected") {
+        console.warn("User doc hydration failed:", userRes.reason);
+      }
+
+      // Single consolidated refresh (updateStats already refreshes shadow -> trainer, flow, dailyTargetBar)
+      this.app.taskManager.refreshViews();
+      this.app.taskManager.renderFavorites();
       this.app.studyPlanTracker?.renderUpNextStrip?.();
-      this.app.renderDailyTargetBar?.();
       this.app.masterMessage?.render?.();
     } finally {
       this.isHydratingCloudState = false;
@@ -2112,10 +2141,11 @@ class DisciplineTracker {
       this.state.tasks = this.state.tasks.map((t) =>
         this.normalizeTask(t),
       );
-      this.saveToStorage(CONFIG.STORAGE_KEYS.TASKS, this.state.tasks);
+      this.saveToStorage(CONFIG.STORAGE_KEYS.TASKS, this.state.tasks, { syncCloud: false });
       this.saveToStorage(
         CONFIG.STORAGE_KEYS.SCHEMA_VERSION,
         CONFIG.DB_SCHEMA_VERSION,
+        { syncCloud: false },
       );
     }
   }
@@ -2493,12 +2523,12 @@ class DisciplineTracker {
     return loose || "Miscellaneous";
   }
   async initialize() {
-    // Render local state and bind UI immediately — never block startup on CDN/network.
+    // Paint cached app immediately at 0ms if user was signed in before (never wait on gstatic.com!)
+    this.cloudManager.showCachedSessionImmediately?.();
+    // Single-pass local UI paint — taskManager.initialize() triggers updateStats() which refreshes shadow -> trainer, flow, and dailyTargetBar once.
     this.uiManager.initialize();
+    this.flowEngine.ensureTodayRecord();
     this.taskManager.initialize();
-    this.shadowEngine.initialize();
-    this.trainerEngine.initialize();
-    this.flowEngine.initialize();
     this.graphManager.initialize();
     this.eventManager.initialize();
     this.masterMessage = new MasterMessageManager(this);
@@ -2515,7 +2545,21 @@ class DisciplineTracker {
     this.uiManager.updateRightNowBar?.();
     window.addEventListener("online", () => this.syncManager.syncNow());
 
+    // Defer Chart.js load until idle or when chart nears viewport
     if (!window.Chart) {
+      this.scheduleChartJSLoad();
+    }
+    this.syncManager.syncNow().catch(() => {});
+    // Initialize Firebase auth/listeners without blocking local boot
+    this.cloudManager.initialize().catch((err) => console.warn("Cloud init skipped:", err));
+  }
+  scheduleChartJSLoad() {
+    if (this._chartLoadScheduled || window.Chart) return;
+    this._chartLoadScheduled = true;
+    const trigger = () => {
+      if (this._chartLoadStarted || window.Chart) return;
+      this._chartLoadStarted = true;
+      this._chartObserver?.disconnect?.();
       this.loadChartJS()
         .then(() => {
           if (!this.graphManager?.charts?.productivity) {
@@ -2525,9 +2569,19 @@ class DisciplineTracker {
           }
         })
         .catch(() => {});
+    };
+    const chartEl = this.elements["productivity-chart"] || document.getElementById("productivity-chart");
+    if (chartEl && typeof IntersectionObserver === "function") {
+      this._chartObserver = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) trigger();
+      }, { rootMargin: "200px" });
+      this._chartObserver.observe(chartEl);
     }
-    this.syncManager.syncNow().catch(() => {});
-    await this.cloudManager.initialize();
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(trigger, { timeout: 1200 });
+    } else {
+      setTimeout(trigger, 150);
+    }
   }
   startDayBoundaryWatcher() {
     if (this.dayBoundaryIntervalId) clearInterval(this.dayBoundaryIntervalId);
@@ -2550,13 +2604,37 @@ class DisciplineTracker {
     this.dayBoundaryIntervalId = setInterval(checkForDayBoundary, 60000);
   }
   loadChartJS() {
-    return new Promise((resolve, reject) => {
+    if (window.Chart) return Promise.resolve();
+    if (this._chartJsPromise) return this._chartJsPromise;
+    this._chartJsPromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = "https://cdn.jsdelivr.net/npm/chart.js";
-      s.onload = resolve;
-      s.onerror = reject;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        this._chartJsPromise = null;
+        reject(new Error("Chart.js failed to load"));
+      };
       document.head.appendChild(s);
     });
+    return this._chartJsPromise;
+  }
+  loadSheetJS() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (this._sheetJsPromise) return this._sheetJsPromise;
+    this._sheetJsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+      s.async = true;
+      s.crossOrigin = "anonymous";
+      s.onload = () => (window.XLSX ? resolve(window.XLSX) : reject(new Error("SheetJS unavailable")));
+      s.onerror = () => {
+        this._sheetJsPromise = null;
+        reject(new Error("Excel library failed to load (check internet connection)."));
+      };
+      document.head.appendChild(s);
+    });
+    return this._sheetJsPromise;
   }
   updateStreak(showPopup = false) {
     const productiveDates = [
@@ -10335,6 +10413,185 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
     return out;
   }
 
+  _extractMakeTaskCalls(source = "") {
+    const results = [];
+    const re = /\bmakeTask\s*\(/g;
+    let m;
+    while ((m = re.exec(source)) !== null) {
+      let i = m.index + m[0].length;
+      const start = i;
+      let depth = 1;
+      let quote = null;
+      while (i < source.length && depth > 0) {
+        const ch = source[i];
+        if (quote) {
+          if (ch === "\\" && i + 1 < source.length) {
+            i += 2;
+            continue;
+          }
+          if (ch === quote) quote = null;
+          i += 1;
+          continue;
+        }
+        if (ch === "'" || ch === '"' || ch === "`") {
+          quote = ch;
+        } else if (ch === "(") {
+          depth += 1;
+        } else if (ch === ")") {
+          depth -= 1;
+          if (depth === 0) {
+            results.push(source.slice(start, i));
+            re.lastIndex = i + 1;
+            break;
+          }
+        }
+        i += 1;
+      }
+    }
+    return results;
+  }
+
+  _parseSafeObjectLiteral(raw = "") {
+    // Safe zero-eval recursive-descent parser for JS/JSON object literals
+    // (works under strict CSP without 'unsafe-eval').
+    const s = String(raw || "");
+    const len = s.length;
+    let pos = 0;
+    const BAD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+    const skipWs = () => {
+      while (pos < len && /[\s\u00A0]/.test(s[pos])) pos += 1;
+    };
+
+    const parseString = (quote) => {
+      pos += 1; // skip opening quote
+      let out = "";
+      while (pos < len) {
+        const ch = s[pos];
+        if (ch === "\\" && pos + 1 < len) {
+          const esc = s[pos + 1];
+          pos += 2;
+          if (esc === "n") out += "\n";
+          else if (esc === "r") out += "\r";
+          else if (esc === "t") out += "\t";
+          else if (esc === "b") out += "\b";
+          else if (esc === "f") out += "\f";
+          else if (esc === "u" && /^[0-9a-fA-F]{4}$/.test(s.slice(pos, pos + 4))) {
+            out += String.fromCharCode(parseInt(s.slice(pos, pos + 4), 16));
+            pos += 4;
+          } else if (esc === "x" && /^[0-9a-fA-F]{2}$/.test(s.slice(pos, pos + 2))) {
+            out += String.fromCharCode(parseInt(s.slice(pos, pos + 2), 16));
+            pos += 2;
+          } else {
+            out += esc;
+          }
+          continue;
+        }
+        if (ch === quote) {
+          pos += 1;
+          return out;
+        }
+        out += ch;
+        pos += 1;
+      }
+      throw new SyntaxError("Unterminated string");
+    };
+
+    const parseIdentifier = () => {
+      const m = s.slice(pos).match(/^[A-Za-z_$][A-Za-z0-9_$]*/);
+      if (!m) return null;
+      pos += m[0].length;
+      return m[0];
+    };
+
+    const parseArray = () => {
+      pos += 1; // skip '['
+      const arr = [];
+      skipWs();
+      while (pos < len && s[pos] !== "]") {
+        arr.push(parseValue());
+        skipWs();
+        if (s[pos] === ",") {
+          pos += 1;
+          skipWs();
+          continue;
+        }
+        break;
+      }
+      if (s[pos] !== "]") throw new SyntaxError("Expected ']'");
+      pos += 1;
+      return arr;
+    };
+
+    const parseObject = () => {
+      pos += 1; // skip '{'
+      const obj = {};
+      skipWs();
+      while (pos < len && s[pos] !== "}") {
+        let key;
+        const ch = s[pos];
+        if (ch === "'" || ch === '"' || ch === "`") {
+          key = parseString(ch);
+        } else {
+          key = parseIdentifier();
+          if (key === null) {
+            const numMatch = s.slice(pos).match(/^\d+(?:\.\d+)?/);
+            if (numMatch) {
+              key = numMatch[0];
+              pos += key.length;
+            } else {
+              throw new SyntaxError("Expected object key");
+            }
+          }
+        }
+        skipWs();
+        if (s[pos] !== ":") throw new SyntaxError("Expected ':'");
+        pos += 1;
+        const val = parseValue();
+        if (!BAD_KEYS.has(key)) {
+          obj[key] = val;
+        }
+        skipWs();
+        if (s[pos] === ",") {
+          pos += 1;
+          skipWs();
+          continue;
+        }
+        break;
+      }
+      if (s[pos] !== "}") throw new SyntaxError("Expected '}'");
+      pos += 1;
+      return obj;
+    };
+
+    const parseValue = () => {
+      skipWs();
+      if (pos >= len) throw new SyntaxError("Unexpected end of input");
+      const ch = s[pos];
+      if (ch === "'" || ch === '"' || ch === "`") return parseString(ch);
+      if (ch === "{") return parseObject();
+      if (ch === "[") return parseArray();
+      const numMatch = s.slice(pos).match(/^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/);
+      if (numMatch) {
+        pos += numMatch[0].length;
+        return Number(numMatch[0]);
+      }
+      const id = parseIdentifier();
+      if (id === "true") return true;
+      if (id === "false") return false;
+      if (id === "null") return null;
+      if (id === "undefined") return undefined;
+      if (id !== null) return id;
+      throw new SyntaxError("Unexpected token at " + pos);
+    };
+
+    skipWs();
+    const result = parseObject();
+    skipWs();
+    if (pos !== len) throw new SyntaxError("Unexpected trailing characters");
+    return result;
+  }
+
   parseTaskPlanCode(raw = "") {
     const source = this._stripJsCommentsOutsideStrings(this.normalizeExternalText(raw));
     if (!source) return [];
@@ -10389,15 +10646,15 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
       }
     } catch (e) {}
 
-    const matches = [...source.matchAll(/makeTask\s*\(([\s\S]*?)\)/g)];
-    if (!matches.length) return [];
+    const argStrings = this._extractMakeTaskCalls(source);
+    if (!argStrings.length) return [];
 
-    if (matches[0] && matches[0][1].trim().startsWith("{")) {
+    if (argStrings[0].trim().startsWith("{")) {
       let idx = 0;
-      const parsedTasks = matches.map((match) => {
-        const objStr = match[1].trim().replace(/,\s*([}\]])/g, "$1");
+      const parsedTasks = argStrings.map((rawArg) => {
+        const objStr = rawArg.trim().replace(/,\s*([}\]])/g, "$1");
         try {
-          const obj = new Function("return " + objStr)();
+          const obj = this._parseSafeObjectLiteral(objStr);
           if (!obj || typeof obj !== "object") return null;
           return buildTaskItem(obj, idx++);
         } catch (e) {
@@ -10409,8 +10666,8 @@ Execute Phase 1 now and close only after logging the full ${this.app.formatDurat
 
     let placeholderIndex = 0;
     let positionalIdx = 0;
-    const parsedTasks = matches.map((match) => {
-      const args = this.splitTaskFunctionArgs(match[1] || "");
+    const parsedTasks = argStrings.map((rawArg) => {
+      const args = this.splitTaskFunctionArgs(rawArg || "");
       if (args.length < 9) return null;
 
       const labelPrefix = this.parseTaskValueToken(args[0]);
@@ -12084,7 +12341,15 @@ class GraphManager {
         : "total",
     );
     this.updateGraphKpis();
-    this.renderGithubHeatmap();
+    // Defer heavy 365-cell heatmap build right after critical first paint
+    if (!this._heatmapDeferredOnce) {
+      this._heatmapDeferredOnce = true;
+      const runHm = () => this.renderGithubHeatmap();
+      if (typeof requestIdleCallback === "function") requestIdleCallback(runHm, { timeout: 600 });
+      else setTimeout(runHm, 0);
+    } else {
+      this.renderGithubHeatmap();
+    }
     this.updateYearInsightsVisibility();
   }
 
@@ -14134,6 +14399,7 @@ class GraphManager {
       .sort((a, b) => (Number(b.productive) || 0) - (Number(a.productive) || 0));
     const rank1Date = rankedProductive[0]?.dateStr || null;
     const rank2Date = rankedProductive[1]?.dateStr || null;
+    const tipByDate = new Map();
 
     days.forEach((day, index) => {
       const dayDate = this.app.parseDateKey(day.dateStr);
@@ -14144,6 +14410,7 @@ class GraphManager {
       const cell = document.createElement("button");
       cell.type = "button";
       cell.className = "github-cell";
+      cell.dataset.date = day.dateStr;
       cell.style.gridColumn = String(week + 1);
       cell.style.gridRow = String(row + 1);
       if (rank === 1 || rank === 2) {
@@ -14223,16 +14490,49 @@ class GraphManager {
       const ariaText = `${dateLabel}: ${statusLabel}${day.productive > 0 ? `, ${productiveLabel} productive` : ""}${rank === 1 ? ", Highest productive day" : rank === 2 ? ", Second highest productive day" : ""}${day.timetableGold ? ", Perfect Timetable Day" : ""}`;
       cell.setAttribute("aria-label", ariaText);
 
-      const tipHtml =
+      tipByDate.set(
+        day.dateStr,
         `<div class="hm-tip-date">${dateLabel}</div>` +
         `<div class="hm-tip-row"><span>${safeStatus}${rankLabel}${goldLabel}</span><strong>${productiveLabel}</strong></div>` +
-        `<div class="hm-tip-hint">Click to view activities</div>`;
-      cell.addEventListener("mouseenter", (e) => showTooltip(e, tipHtml));
-      cell.addEventListener("mousemove", (e) => showTooltip(e, tipHtml));
-      cell.addEventListener("mouseleave", hideTooltip);
-      cell.addEventListener("blur", hideTooltip);
-      cell.addEventListener("click", () => jumpToDate(day.dateStr));
+        `<div class="hm-tip-hint">Click to view activities</div>`,
+      );
       grid.appendChild(cell);
+    });
+
+    // Single delegated listener set on grid (replaces 1,825 per-cell closures)
+    const getCell = (e) => e.target?.closest?.(".github-cell[data-date]");
+    grid.addEventListener("mouseover", (e) => {
+      const c = getCell(e);
+      if (!c) return;
+      const html = tipByDate.get(c.dataset.date);
+      if (html) showTooltip(e, html);
+    });
+    grid.addEventListener("mousemove", (e) => {
+      const c = getCell(e);
+      if (!c || !tooltipEl.classList.contains("is-visible")) return;
+      const pad = 12;
+      const x = Math.min(window.innerWidth - tooltipEl.offsetWidth - pad, e.clientX + 14);
+      const y = Math.max(pad, e.clientY - tooltipEl.offsetHeight - 12);
+      tooltipEl.style.left = `${Math.max(pad, x)}px`;
+      tooltipEl.style.top = `${y}px`;
+    });
+    grid.addEventListener("mouseout", (e) => {
+      if (!e.relatedTarget || !grid.contains(e.relatedTarget) || getCell(e) !== e.relatedTarget?.closest?.(".github-cell[data-date]")) {
+        hideTooltip();
+      }
+    });
+    grid.addEventListener("focusin", (e) => {
+      const c = getCell(e);
+      if (!c) return;
+      const html = tipByDate.get(c.dataset.date);
+      if (!html) return;
+      const rect = c.getBoundingClientRect();
+      showTooltip({ clientX: rect.left + rect.width / 2, clientY: rect.top }, html);
+    });
+    grid.addEventListener("focusout", hideTooltip);
+    grid.addEventListener("click", (e) => {
+      const c = getCell(e);
+      if (c) jumpToDate(c.dataset.date);
     });
 
     inner.append(monthsRow, grid);
@@ -14548,12 +14848,12 @@ class EventManager {
     );
     const dlBtn = document.getElementById("download-excel-btn");
     if (dlBtn) {
-      dlBtn.addEventListener("click", () => {
+      dlBtn.addEventListener("click", async () => {
         try {
-          new ExcelReportGenerator(this.app).generate();
+          await new ExcelReportGenerator(this.app).generate();
         } catch (e) {
           console.error("Excel export failed:", e);
-          alert("Excel export failed: " + e.message);
+          this.app.showToast?.("Excel export failed: " + (e?.message || "offline"));
         }
       });
     }
@@ -14923,10 +15223,12 @@ class ExcelReportGenerator {
     return rows;
   }
 
-  generate() {
+  async generate() {
+    if (typeof XLSX === "undefined" && this.app?.loadSheetJS) {
+      await this.app.loadSheetJS();
+    }
     if (typeof XLSX === "undefined") {
-      alert("Excel library not loaded yet. Please wait a moment and try again.");
-      return;
+      throw new Error("Excel library not loaded. Check your internet connection and retry.");
     }
 
     const tasks = (this.app.state?.tasks || []).filter(t => t.startTime);
@@ -16234,6 +16536,7 @@ class StudyPlanTracker {
           this.setPlan(parsed);
           this._showStatus(`Imported ${parsed.items.length} items privately into your account.`, "ok");
         } else {
+          await this.app.loadSheetJS?.();
           const buf = await file.arrayBuffer();
           const parsed = this.parseWorkbook(buf);
           this.setPlan(parsed);
