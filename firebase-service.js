@@ -22,6 +22,9 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   doc,
   getDoc,
   getDocs,
@@ -29,7 +32,6 @@ import {
   collection,
   deleteDoc,
   onSnapshot,
-  enableIndexedDbPersistence
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 
 // Central Firebase configuration for this app.
@@ -63,23 +65,28 @@ export function initializeFirebaseServices() {
   // Reuse existing app if already initialized.
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
   const auth = getAuth(app);
-  const db = getFirestore(app);
 
-  // Enable offline persistence only once and guard synchronous throws
-  // (e.g. if Firestore has already been started in this tab).
+  // Enable Firestore 10.13.2 multi-tab persistent cache so Main App and
+  // Fullscreen Timer can both stay offline-ready without fighting over IndexedDB.
+  let db;
   if (!_persistenceAttempted) {
     _persistenceAttempted = true;
     try {
-      enableIndexedDbPersistence(db).catch((err) => {
-        if (err?.code === "failed-precondition") {
-          console.warn("Multiple tabs open, persistence can only be enabled in one tab at a time.");
-        } else if (err?.code === "unimplemented") {
-          console.warn("The current browser does not support all of the features required to enable persistence.");
-        }
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
       });
     } catch (err) {
-      console.warn("Persistence skipped:", err?.message || err);
+      // Already initialized in this tab, or persistent multi-tab cache unsupported.
+      console.warn(
+        "Multi-tab persistent cache unavailable, falling back to default Firestore:",
+        err?.message || err,
+      );
+      db = getFirestore(app);
     }
+  } else {
+    db = getFirestore(app);
   }
 
   _cachedServices = {
@@ -103,7 +110,9 @@ export function initializeFirebaseServices() {
     collection,
     deleteDoc,
     onSnapshot,
-    enableIndexedDbPersistence
+    initializeFirestore,
+    persistentLocalCache,
+    persistentMultipleTabManager,
   };
   return _cachedServices;
 }

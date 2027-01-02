@@ -3,13 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#050506" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com; connect-src 'self' http://127.0.0.1:11434 http://127.0.0.1:17777 https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.github.com https://www.gstatic.com https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self';" />
+    <link rel="manifest" href="manifest.json" />
     <title>Discipline Tracker Pro</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' x='8' font-size='48'%3E%E2%8F%B1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="assets/css/app.css?v=2027-01-01-silk" />
+    <link rel="stylesheet" href="assets/css/app.css?v=2027-01-02-v2" />
   </head>
   <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -22,6 +25,9 @@
         <button class="login-gate-btn" id="login-gate-google-btn" disabled title="Initializing authentication...">
           <svg width="22" height="22" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.2l6.7-6.7C35.8 2.3 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.8 6C12.2 13.2 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.4c-.5 2.8-2.1 5.1-4.5 6.7l7 5.4C43.3 37 46.1 31.2 46.1 24.5z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6A23.9 23.9 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7-5.4c-2 1.3-4.6 2.1-8.2 2.1-6.3 0-11.7-3.7-13.6-9.1l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>
           Sign in with Google
+        </button>
+        <button class="login-gate-offline-btn" id="login-gate-offline-btn" type="button">
+          <i class="fas fa-wifi-slash" aria-hidden="true"></i> Continue Offline
         </button>
         <div class="login-gate-privacy">&#128274; Your data is private and only accessible to you.</div>
       </div>
@@ -37,14 +43,6 @@
         <div class="streak-count" id="streak-count">0</div>
         <div class="streak-message" id="streak-message"></div>
         <button class="btn btn-primary" id="close-streak">CONTINUE</button>
-      </div>
-    </div>
-
-    <!-- Motivation -->
-    <div class="motivation-container" id="motivation-container">
-      <div id="motivation-line">
-        Excellence is not a singular act, but a habit. You are what you
-        repeatedly do.
       </div>
     </div>
 
@@ -82,6 +80,9 @@
           </button>
           <button class="btn" id="view-insights">
             <i class="fas fa-brain"></i> Insights
+          </button>
+          <button class="btn" id="jarvis-settings-btn" type="button" title="Connect local Windows JARVIS bridge">
+            <i class="fas fa-link" aria-hidden="true"></i> JARVIS
           </button>
           <button class="btn" id="google-login-btn" disabled title="Initializing authentication...">Google Login</button>
           <div class="profile-menu-container" id="profile-menu-container">
@@ -155,6 +156,20 @@
         </div>
       </div>
 
+      <!-- Single calm "Right Now" companion strip -->
+      <div class="right-now-bar" id="right-now-bar" role="status" aria-live="polite" style="display: none;">
+        <div class="right-now-main">
+          <span class="right-now-dot" aria-hidden="true"></span>
+          <span class="right-now-text" id="right-now-text"></span>
+        </div>
+        <div class="right-now-actions">
+          <button class="btn btn-primary right-now-start-btn" id="right-now-start-btn" type="button">
+            <i class="fas fa-play" aria-hidden="true"></i> Start
+          </button>
+          <button class="right-now-dismiss-btn" id="right-now-dismiss-btn" type="button" aria-label="Dismiss suggestion" title="Dismiss">&times;</button>
+        </div>
+      </div>
+
       <!-- Daily Mission -->
       <section class="shadow-section daily-mission-section">
         <div class="shadow-grid">
@@ -172,9 +187,6 @@
                     <strong id="shadow-mission-score">0/100</strong>
                   </div>
                 </div>
-              </div>
-              <div class="shadow-mission-summary">
-                Scan by phase, execute the active block, and keep the compact checklist clean.
               </div>
               <div class="shadow-goal-list" id="shadow-goal-list-primary">
                 <div class="shadow-goal-item">
@@ -307,7 +319,7 @@
                   <span class="active-task-pulse-dot"></span>
                   <span class="active-task-status-label">ACTIVE TASK</span>
                 </div>
-                <a href="./fullscreen-timer/index.html?v=2027-01-02-roll" target="_blank" class="active-task-fullscreen-btn" title="Open Fullscreen Timer">
+                <a href="./fullscreen-timer/index.html?v=2027-01-02-v2" target="_blank" class="active-task-fullscreen-btn" title="Open Fullscreen Timer">
                   <i class="fas fa-expand"></i>
                   <span>Fullscreen</span>
                 </a>
@@ -690,7 +702,7 @@
                 <h3 class="cl-section-title">WOOP IF-THEN Rules</h3>
                 <p class="cl-section-desc">Pre-wired obstacle plans that fire only at real slip points (Gollwitzer &amp; Sheeran, 2006; Nahum-Shani, 2018).</p>
               </div>
-              <button class="btn cl-btn-sm" id="cl-ai-refine-btn" type="button" title="Use local Ollama qwen2.5:3b to sharpen rules">
+              <button class="btn cl-btn-sm" id="cl-ai-refine-btn" type="button" title="Use local AI to sharpen rules">
                 <i class="fas fa-wand-magic-sparkles"></i> Refine with Local AI
               </button>
             </div>
@@ -1168,11 +1180,58 @@
         });
       });
     </script>
-    <script src="update-check.js"></script>
+    <!-- Quick 1-Line Night Journal Modal (opens when clicking Sleep) -->
+    <div class="modal-overlay" id="quick-journal-modal" role="dialog" aria-modal="true" aria-labelledby="quick-journal-title">
+      <div class="modal qj-modal">
+        <div class="modal-header">
+          <h2 class="modal-title" id="quick-journal-title"><i class="fas fa-moon" aria-hidden="true"></i> Before you sleep</h2>
+          <button class="btn" id="qj-close-btn" type="button" aria-label="Close modal">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <div class="modal-content qj-modal-content">
+          <label class="qj-label" for="qj-tomorrow-input">One first step for tomorrow morning (shows up when you wake up):</label>
+          <input type="text" class="task-input qj-input" id="qj-tomorrow-input" maxlength="160" placeholder="e.g. Open notes at desk and do Q1-Q5" />
+        </div>
+        <div class="modal-footer qj-modal-footer">
+          <button class="btn" id="qj-skip-btn" type="button">Skip tonight</button>
+          <button class="btn btn-primary" id="qj-save-btn" type="button"><i class="fas fa-bed" aria-hidden="true"></i> Save &amp; Sleep</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Local Windows JARVIS Bridge Settings Modal -->
+    <div class="modal-overlay" id="jarvis-settings-modal" role="dialog" aria-modal="true" aria-labelledby="jarvis-settings-title">
+      <div class="modal jarvis-modal">
+        <div class="modal-header">
+          <h2 class="modal-title" id="jarvis-settings-title"><i class="fas fa-link" aria-hidden="true"></i> Local JARVIS Link</h2>
+          <button class="btn" id="jarvis-bridge-close-btn" type="button" aria-label="Close modal">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <div class="modal-content jarvis-modal-content">
+          <p class="jarvis-note">
+            Connect this browser tab to your desktop JARVIS app on <code>127.0.0.1:17777</code> so reminders stop firing while you are already studying.
+          </p>
+          <p class="jarvis-note">
+            Copy the token from <code>D:\SinOx\Jarvis\bridge_token</code> and paste it once below. It stays strictly in this browser and is never uploaded to GitHub.
+          </p>
+          <label class="qj-label" for="jarvis-bridge-token-input">Bridge token</label>
+          <input type="password" class="task-input qj-input" id="jarvis-bridge-token-input" autocomplete="off" spellcheck="false" placeholder="Paste bridge token..." />
+          <div class="jarvis-bridge-status" id="jarvis-bridge-status" role="status" aria-live="polite"></div>
+        </div>
+        <div class="modal-footer qj-modal-footer">
+          <button class="btn btn-danger" id="jarvis-bridge-clear-btn" type="button">Clear</button>
+          <button class="btn btn-primary" id="jarvis-bridge-save-btn" type="button">Save &amp; Test</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="update-check.js?v=2027-01-02-v2"></script>
     <!-- SheetJS for Excel export (deferred, does not block auth) -->
     <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-    <script type="module" src="firebase-service.js?v=2026-12-25-fbguard"></script>
+    <script type="module" src="firebase-service.js?v=2027-01-02-v2"></script>
     <script type="module" src="google-auth.js?v=2026-03-15-phase4"></script>
-    <script type="module" src="assets/js/app.js?v=2027-01-01-silk"></script>
+    <script type="module" src="assets/js/app.js?v=2027-01-02-v2"></script>
   </body>
 </html>

@@ -2,108 +2,99 @@
  * update-check.js
  * ------------------------------------------------------------
  * Purpose:
- *  - Show a tiny, removable deployment status indicator on the page.
- *  - Fetch the latest commit timestamp from GitHub and display it.
- *
- * Design goals:
- *  - Fully standalone.
- *  - Zero dependency on app internals.
- *  - Safe to remove by deleting only the script include line.
+ *  - Register ./sw.js for offline support (http/https only).
+ *  - Show a clean, non-intrusive #sw-update-banner when a new
+ *    version is waiting, letting the user reload on their terms.
+ *  - Zero unauthenticated GitHub API polling on page load.
  */
-(function deploymentUpdateCheck() {
-  const BANNER_ID = "deployment-update-banner";
+(function serviceWorkerUpdateCheck() {
+  const BANNER_ID = "sw-update-banner";
+  const RELOAD_BTN_ID = "sw-update-reload-btn";
+  let reloading = false;
+  let waitingWorker = null;
 
-  /**
-   * Try to infer owner/repo from common GitHub Pages URL format:
-   *   https://<owner>.github.io/<repo>/...
-   *
-   * Fallback:
-   *   window.UPDATE_CHECK_REPO = { owner: "...", repo: "..." }
-   */
-  function detectRepoInfo() {
-    if (window.UPDATE_CHECK_REPO?.owner && window.UPDATE_CHECK_REPO?.repo) {
-      return window.UPDATE_CHECK_REPO;
-    }
+  function showUpdateBanner(worker) {
+    if (!worker) return;
+    waitingWorker = worker;
 
-    const host = location.hostname || "";
-    const pathParts = (location.pathname || "").split("/").filter(Boolean);
+    let banner = document.getElementById(BANNER_ID);
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = BANNER_ID;
+      banner.className = "sw-update-banner";
+      banner.setAttribute("role", "status");
+      banner.setAttribute("aria-live", "polite");
 
-    // Default for GitHub Pages project sites.
-    if (host.endsWith(".github.io")) {
-      const owner = host.split(".")[0];
-      const repo = pathParts[0] || owner + ".github.io";
-      return { owner, repo };
-    }
+      const text = document.createElement("span");
+      text.textContent = "New app version ready.";
 
-    // No safe inference possible (custom domain without explicit mapping).
-    return null;
-  }
+      const btn = document.createElement("button");
+      btn.id = RELOAD_BTN_ID;
+      btn.type = "button";
+      btn.className = "sw-update-reload-btn";
+      btn.textContent = "Reload";
 
-  /**
-   * Convert ISO commit date to local YYYY-MM-DD HH:MM display.
-   */
-  function formatDate(isoString) {
-    const d = new Date(isoString);
-    if (Number.isNaN(d.getTime())) return "unknown";
-
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    const hh = String(d.getHours()).padStart(2, "0");
-    const min = String(d.getMinutes()).padStart(2, "0");
-    return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
-  }
-
-  /**
-   * Render/update tiny fixed status element in bottom-right corner.
-   */
-  function renderBanner(text) {
-    let el = document.getElementById(BANNER_ID);
-    if (!el) {
-      el = document.createElement("div");
-      el.id = BANNER_ID;
-      el.className = "deployment-update-banner";
-      document.body.appendChild(el);
-    }
-    el.textContent = text;
-  }
-
-  async function run() {
-    try {
-      renderBanner("Last update: checking...");
-      const repoInfo = detectRepoInfo();
-      if (!repoInfo) {
-        renderBanner("Last update: repo not detected");
-        return;
-      }
-
-      const url = `https://api.github.com/repos/${repoInfo.owner}/${repoInfo.repo}/commits?sha=main&per_page=1`;
-      const res = await fetch(url, {
-        headers: { Accept: "application/vnd.github+json" },
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        btn.textContent = "Updating…";
+        if (waitingWorker) {
+          waitingWorker.postMessage({ type: "SKIP_WAITING" });
+        } else {
+          window.location.reload();
+        }
       });
 
-      if (!res.ok) {
-        renderBanner(`Last update: unavailable (${res.status})`);
-        return;
+      banner.appendChild(text);
+      banner.appendChild(btn);
+      document.body.appendChild(banner);
+    }
+
+    banner.hidden = false;
+  }
+
+  function watchInstallingWorker(registration) {
+    const installing = registration.installing;
+    if (!installing) return;
+
+    installing.addEventListener("statechange", () => {
+      if (installing.state === "installed" && navigator.serviceWorker.controller) {
+        showUpdateBanner(registration.waiting || installing);
+      }
+    });
+  }
+
+  async function registerServiceWorker() {
+    if (location.protocol !== "http:" && location.protocol !== "https:") {
+      return;
+    }
+    if (!("serviceWorker" in navigator)) {
+      return;
+    }
+
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloading) return;
+      reloading = true;
+      window.location.reload();
+    });
+
+    try {
+      const registration = await navigator.serviceWorker.register("./sw.js");
+
+      if (registration.waiting && navigator.serviceWorker.controller) {
+        showUpdateBanner(registration.waiting);
       }
 
-      const commits = await res.json();
-      const latestDate = commits?.[0]?.commit?.committer?.date || commits?.[0]?.commit?.author?.date;
-      if (!latestDate) {
-        renderBanner("Last update: not found");
-        return;
-      }
-
-      renderBanner(`Last update: ${formatDate(latestDate)}`);
-    } catch (error) {
-      console.warn("update-check failed:", error);
-      renderBanner("Last update: check failed");
+      registration.addEventListener("updatefound", () => {
+        watchInstallingWorker(registration);
+      });
+    } catch (err) {
+      console.warn("Service worker registration skipped:", err?.message || err);
     }
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", run, { once: true });
+    document.addEventListener("DOMContentLoaded", registerServiceWorker, { once: true });
   } else {
-    run();
+    registerServiceWorker();
   }
 })();

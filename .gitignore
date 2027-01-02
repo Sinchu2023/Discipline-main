@@ -40,3 +40,23 @@ build/
 # ── Logs ───────────────────────────────────────────────────────────────────────
 *.log
 logs/
+
+# ── JARVIS Local Companion (private data, tokens, venv, models) ───────────────
+jarvis/schedule.json
+jarvis/memory.json
+jarvis/today_state.json
+jarvis/sessions.jsonl
+jarvis/bridge_token
+jarvis/.venv/
+jarvis/models/
+
+# ── Python Bytecode ────────────────────────────────────────────────────────────
+__pycache__/
+*.pyc
+
+# ── Personal Study / Spreadsheet Files (never commit to public repo) ──────────
+*.xlsx
+*.xls
+*.csv
+daily_study_timetable.md
+exam_master_blueprint.md

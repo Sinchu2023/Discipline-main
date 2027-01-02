@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#050506" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com; connect-src 'self' http://127.0.0.1:11434 http://127.0.0.1:17777 https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.github.com https://www.gstatic.com https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self';" />
   <title>Fullscreen Timer - Discipline Tracker Pro</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' x='8' font-size='48'%3E%E2%8F%B1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -441,6 +443,164 @@
       .auth-required-overlay h2 { margin-bottom: 0.5rem; }
       .auth-required-overlay p { color: var(--fg-muted); margin-bottom: 1.5rem; max-width: 400px; }
       .auth-required-overlay .btn { margin-top: 1rem; }
+      .ft-offline-banner {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        max-width: 560px;
+        margin: 0 auto 14px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        background: rgba(251, 191, 36, 0.08);
+        color: #fef3c7;
+        font-size: 0.78rem;
+      }
+      .ft-offline-banner.is-visible { display: inline-flex; }
+      .ft-task-entry {
+        max-width: 440px;
+        margin: 0 auto 16px;
+        display: flex;
+        gap: 8px;
+      }
+      .ft-task-input {
+        flex: 1;
+        padding: 9px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(12, 12, 16, 0.9);
+        color: var(--fg);
+        font-size: 0.92rem;
+      }
+      .ft-task-input:focus {
+        outline: none;
+        border-color: rgba(52, 211, 153, 0.65);
+      }
+      .ft-resume-note {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        max-width: 560px;
+        margin: 0 auto 14px;
+        padding: 7px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(52, 211, 153, 0.28);
+        background: rgba(16, 185, 129, 0.08);
+        color: #d1fae5;
+        font-size: 0.82rem;
+      }
+      .ft-resume-note.is-visible { display: inline-flex; }
+      .ft-shield-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        margin: 14px auto 0;
+        width: fit-content;
+        max-width: 96vw;
+        padding: 5px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        background: rgba(10, 10, 12, 0.82);
+      }
+      .ft-shield-label {
+        font-size: 0.68rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #8a8a93;
+        padding: 0 5px 0 3px;
+        user-select: none;
+      }
+      .ft-shield-btn {
+        appearance: none;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #a1a1aa;
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 4px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
+      }
+      .ft-shield-btn:hover {
+        color: #f4f4f6;
+        background: rgba(255, 255, 255, 0.07);
+      }
+      .ft-shield-btn.is-active {
+        color: #f4f4f6;
+        background: rgba(16, 185, 129, 0.16);
+        border-color: rgba(52, 211, 153, 0.48);
+      }
+      .ft-shield-btn.is-wake.is-active {
+        color: #fde68a;
+        background: rgba(251, 191, 36, 0.15);
+        border-color: rgba(251, 191, 36, 0.48);
+      }
+      .ft-shield-status {
+        display: none;
+        margin: 8px auto 0;
+        max-width: 520px;
+        padding: 7px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(251, 191, 36, 0.32);
+        background: rgba(251, 191, 36, 0.08);
+        color: #fef3c7;
+        font-size: 0.79rem;
+      }
+      .ft-shield-status.is-visible { display: block; }
+      .ft-restart-bar {
+        display: none;
+        max-width: 540px;
+        margin: 14px auto 0;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: #0a0a0e;
+        text-align: left;
+      }
+      .ft-restart-bar.is-visible { display: block; }
+      .ft-restart-label {
+        font-size: 0.78rem;
+        color: #d4d4d8;
+        margin-bottom: 8px;
+      }
+      .ft-restart-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .ft-restart-input {
+        flex: 1;
+        min-width: 0;
+        padding: 8px 11px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: #050506;
+        color: #f4f4f6;
+        font-size: 0.85rem;
+      }
+      .ft-restart-btn {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: #14141a;
+        color: #f4f4f6;
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 8px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .ft-restart-btn.is-primary {
+        background: #f4f4f6;
+        color: #050506;
+        border-color: #f4f4f6;
+      }
     </style>
 </head>
 <body>
@@ -452,6 +612,9 @@
     <button class="btn btn-primary" id="open-main-app-btn" onclick="window.opener?.focus(); window.close();">
       <i class="fas fa-external-link-alt"></i> Open Main App
     </button>
+    <button class="btn btn-secondary" id="auth-offline-btn" type="button">
+      <i class="fas fa-wifi-slash"></i> Continue Offline
+    </button>
   </div>
 
   <div class="fullscreen-toggle">
@@ -461,6 +624,11 @@
   </div>
 
   <div class="timer-container" id="timer-container" style="display: none;">
+    <div class="ft-offline-banner" id="ft-offline-banner" role="status" aria-live="polite">
+      <i class="fas fa-wifi-slash" aria-hidden="true"></i>
+      <span>Offline / local mode — saved in this browser until you sign in again.</span>
+    </div>
+
     <div class="status-badge stopped" id="status-badge">
       <span class="pulse"></span>
       <span id="status-text">Stopped</span>
@@ -473,6 +641,13 @@
         <span id="task-category">—</span>
         <span id="task-started">Started: —</span>
       </div>
+    </div>
+
+    <div class="ft-resume-note" id="ft-resume-note"></div>
+
+    <div class="ft-task-entry" id="ft-task-entry">
+      <label for="ft-task-input" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Task name</label>
+      <input type="text" class="ft-task-input" id="ft-task-input" maxlength="80" placeholder="Focus session (optional name)..." />
     </div>
 
     <div class="timer-display stopped" id="timer-display" role="timer" aria-label="00:00:00"></div>
@@ -500,6 +675,25 @@
       <button type="button" class="timer-pace-btn" data-pace="1" aria-pressed="false" title="Continuous 1000ms roll (zero pause, real-time synced)">1s</button>
     </div>
 
+    <div class="ft-shield-bar" id="ft-shield-bar" role="region" aria-label="Noise cover and wake reset">
+      <span class="ft-shield-label"><i class="fas fa-headphones" aria-hidden="true"></i> Shield</span>
+      <button type="button" class="ft-shield-btn" data-ft-sound="voice" aria-pressed="false">Voice Mask</button>
+      <button type="button" class="ft-shield-btn" data-ft-sound="rain" aria-pressed="false">Rain</button>
+      <button type="button" class="ft-shield-btn" data-ft-sound="fan" aria-pressed="false">Fan</button>
+      <button type="button" class="ft-shield-btn" data-ft-sound="off" aria-pressed="false">Off</button>
+      <button type="button" class="ft-shield-btn is-wake" id="ft-wake-btn" aria-pressed="false">Wake 60s</button>
+    </div>
+    <div class="ft-shield-status" id="ft-shield-status" role="status" aria-live="polite"></div>
+
+    <div class="ft-restart-bar" id="ft-restart-bar" role="region" aria-label="Save restart note">
+      <div class="ft-restart-label" id="ft-restart-label">Where should you restart next time? (1 line)</div>
+      <div class="ft-restart-row">
+        <input type="text" class="ft-restart-input" id="ft-restart-input" maxlength="140" placeholder="e.g. Start at Q7, finish notes" />
+        <button type="button" class="ft-restart-btn is-primary" id="ft-restart-save-btn">Save</button>
+        <button type="button" class="ft-restart-btn" id="ft-restart-skip-btn">Skip</button>
+      </div>
+    </div>
+
     <div class="sync-status" id="sync-status">
       <span class="dot"></span>
       <span id="sync-text">Connecting to Firebase…</span>
@@ -516,7 +710,7 @@
 
   <script type="module">
     // Import shared Firebase services from main app (firebase-service.js initializes once globally)
-    import { initializeFirebaseServices, syncTask } from '../firebase-service.js?v=2026-12-25-fbguard';
+    import { initializeFirebaseServices, syncTask } from '../firebase-service.js?v=2027-01-02-v2';
     let services = null;
     
     // Configuration constants (mirrored from main app's CONFIG)
@@ -553,39 +747,103 @@
         .replace(/'/g, "&#39;");
     }
 
-    // Normalize task date using SHADOW_DAY_CUTOFF_HOUR (mirrored from main app)
+    // Normalize task date using SHADOW_DAY_CUTOFF_HOUR in local time (matches main app)
     function getDateString(date = new Date()) {
       const d = new Date(date);
       const cutoffHour = CONFIG.SHADOW_DAY_CUTOFF_HOUR;
-      const hours = d.getHours();
-      if (hours < cutoffHour) {
+      if (d.getHours() < cutoffHour) {
         d.setDate(d.getDate() - 1);
       }
-      return d.toISOString().split('T')[0];
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
     }
 
-    // Normalize task (mirrored from main app's DisciplineTracker.prototype.normalizeTask)
+    const STORAGE_KEYS = {
+      TASKS: 'discipline_tracker_tasks',
+      ACTIVE_TASK: 'discipline_tracker_active_task',
+      CLOSED_LOOP: 'discipline_tracker_closed_loop',
+      SHIELD_PREFS: 'dt_shield_prefs',
+    };
+
+    const PRODUCTIVE_CATEGORIES = new Set([
+      'Productive Work',
+      'Physical Training',
+      'Study / Skill Development',
+    ]);
+
+    function guessCategory(name = '') {
+      const text = String(name || '').toLowerCase();
+      if (/\b(sleep|nap|rest)\b/.test(text)) {
+        return { category: 'Sleep', subcategory: 'Night Sleep' };
+      }
+      if (/\b(gym|workout|run|walk|exercise|pushup|mobility)\b/.test(text)) {
+        return { category: 'Physical Training', subcategory: 'Conditioning' };
+      }
+      if (/\b(scroll|reel|youtube|netflix|game|gaming|social|instagram|reddit|idle)\b/.test(text)) {
+        return { category: 'Time Waste / Distraction', subcategory: 'Browsing' };
+      }
+      if (/\b(read|reading|course|lecture|revision|notes|study|practice)\b/.test(text)) {
+        return { category: 'Study / Skill Development', subcategory: 'Reading' };
+      }
+      return { category: 'Productive Work', subcategory: 'Main Study' };
+    }
+
+    function topicKeyFromTask(task) {
+      const raw = typeof task === 'string'
+        ? task
+        : (task?.missionTopic || task?.name || task?.description || task?.subcategory || '');
+      return String(raw || '')
+        .toLowerCase()
+        .replace(/^[a-z0-9 ]+:\s*/, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 64);
+    }
+
+    // Normalize task (preserves all mission / study plan / graph metadata shared with main app)
     function normalizeTask(task) {
       if (!task || !task.id) return null;
-      
+
       const rawDuration = Number(task.duration) || 0;
       const durationMins = rawDuration > 1440 ? Math.round(rawDuration / 60000) : Math.round(rawDuration);
+      const startTime = Number(task.startTime) || Date.now();
+      const endTime = Number(task.endTime) || startTime;
+      const category = task.category || 'Productive Work';
+      const isProductive = task.isProductive !== undefined
+        ? !!task.isProductive
+        : PRODUCTIVE_CATEGORIES.has(category);
+      const graphTag = task.graph_tag || (
+        category === 'Time Waste / Distraction'
+          ? 'distraction'
+          : isProductive ? 'productivity' : 'neutral'
+      );
+
       const normalized = {
         id: String(task.id),
-        name: String(task.name || task.description || task.category || 'Unnamed Task'),
-        category: task.category || 'Miscellaneous',
-        subcategory: task.subcategory || task.category || 'General',
+        name: String(task.name || task.description || category || 'Focus Session'),
+        category,
+        subcategory: task.subcategory || category || 'General',
         duration: Math.max(1, durationMins),
-        startTime: Number(task.startTime) || Date.now(),
-        endTime: Number(task.endTime) || Date.now(),
-        date: task.date || getDateString(task.startTime),
-        isProductive: task.isProductive !== undefined ? task.isProductive : 
-          ['Productive Work', 'Physical Training', 'Study / Skill Development'].includes(task.category),
+        startTime,
+        endTime,
+        date: getDateString(startTime),
+        isProductive,
+        graph_tag: graphTag,
+        growth_category: task.growth_category || (isProductive ? 'PRODUCTIVE' : category === 'Time Waste / Distraction' ? 'DISTRACTION' : 'NEUTRAL'),
+        waste_level: task.waste_level || (category === 'Time Waste / Distraction' ? 'MODERATE' : 'NONE'),
         description: String(task.description || task.name || ''),
         sourceDevice: 'fullscreen-timer',
         createdAt: Number(task.createdAt) || Date.now(),
-        updatedAt: Date.now(),
+        updatedAt: Number(task.updatedAt) || Date.now(),
       };
+
+      if (task.missionCheckId) normalized.missionCheckId = String(task.missionCheckId);
+      if (task.missionTopic) normalized.missionTopic = String(task.missionTopic).slice(0, CONFIG.MAX_TEXT_LEN);
+      if (task.missionTargetMinutes) normalized.missionTargetMinutes = Number(task.missionTargetMinutes) || 0;
+      if (task.studyPlanItemId) normalized.studyPlanItemId = String(task.studyPlanItemId);
 
       // Enforce MAX_TEXT_LEN
       if (normalized.name.length > CONFIG.MAX_TEXT_LEN) {
@@ -598,11 +856,26 @@
       return normalized;
     }
 
+    function saveTaskLocally(task) {
+      try {
+        const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.TASKS) || '[]');
+        const next = Array.isArray(list) ? list : [];
+        if (!next.some((t) => String(t?.id) === String(task.id))) {
+          next.push(task);
+          localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(next));
+        }
+      } catch (e) {
+        console.warn('Local task save skipped:', e);
+      }
+    }
+
     // State
     let auth = null;
     let db = null;
     let unsubscribeTimer = null;
     let currentUser = null;
+    let offlineMode = false;
+    let pendingRestartTask = null;
     let timerState = {
       status: 'stopped',
       startTime: null,
@@ -621,6 +894,18 @@
       taskName: document.getElementById('task-name'),
       taskCategory: document.getElementById('task-category'),
       taskStarted: document.getElementById('task-started'),
+      taskEntry: document.getElementById('ft-task-entry'),
+      taskInput: document.getElementById('ft-task-input'),
+      resumeNote: document.getElementById('ft-resume-note'),
+      offlineBanner: document.getElementById('ft-offline-banner'),
+      authOfflineBtn: document.getElementById('auth-offline-btn'),
+      restartBar: document.getElementById('ft-restart-bar'),
+      restartLabel: document.getElementById('ft-restart-label'),
+      restartInput: document.getElementById('ft-restart-input'),
+      restartSaveBtn: document.getElementById('ft-restart-save-btn'),
+      restartSkipBtn: document.getElementById('ft-restart-skip-btn'),
+      shieldStatus: document.getElementById('ft-shield-status'),
+      wakeBtn: document.getElementById('ft-wake-btn'),
       timerDisplay: document.getElementById('timer-display'),
       startBtn: document.getElementById('start-btn'),
       stopBtn: document.getElementById('stop-btn'),
@@ -633,6 +918,348 @@
       authOverlay: document.getElementById('auth-required-overlay'),
       timerContainer: document.getElementById('timer-container'),
     };
+
+    // Seamless offline Study Shield (equal-power overlap-add pink/brown noise — zero loop stutter)
+    const shield = {
+      ctx: null,
+      masterGain: null,
+      activeNodes: [],
+      activeSound: null,
+      bufferCache: {},
+      wakeTimer: null,
+      wakeRemaining: 0,
+      statusHideTimer: null,
+      volume: (() => {
+        try {
+          const prefs = JSON.parse(localStorage.getItem(STORAGE_KEYS.SHIELD_PREFS) || '{}');
+          const v = Number(prefs.volume);
+          return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 45;
+        } catch (_) {
+          return 45;
+        }
+      })(),
+      ensureCtx() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return null;
+          try {
+            this.ctx = new AudioCtx({ latencyHint: 'playback' });
+          } catch (_) {
+            this.ctx = new AudioCtx();
+          }
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = this.volume / 100;
+          this.masterGain.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      },
+      createNoiseBuffer(type, seconds = 11) {
+        const key = `${type}:${seconds}`;
+        if (this.bufferCache[key]) return this.bufferCache[key];
+        const ctx = this.ctx;
+        const len = Math.floor(ctx.sampleRate * seconds);
+        const fade = Math.min(Math.floor(ctx.sampleRate * 0.6), Math.floor(len / 6));
+        const total = len + fade;
+        const buffer = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const raw = new Float32Array(total);
+          if (type === 'brown') {
+            let lastOut = 0, dcX = 0, dcY = 0;
+            for (let i = 0; i < total; i++) {
+              const white = Math.random() * 2 - 1;
+              lastOut = (lastOut + 0.02 * white) / 1.02;
+              const x = lastOut * 2.8;
+              dcY = x - dcX + 0.995 * dcY;
+              dcX = x;
+              raw[i] = Math.tanh(dcY);
+            }
+          } else {
+            let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+            for (let i = 0; i < total; i++) {
+              const white = Math.random() * 2 - 1;
+              b0 = 0.99886 * b0 + white * 0.0555179;
+              b1 = 0.99332 * b1 + white * 0.0750759;
+              b2 = 0.96900 * b2 + white * 0.1538520;
+              b3 = 0.86650 * b3 + white * 0.3104856;
+              b4 = 0.55000 * b4 + white * 0.5329522;
+              b5 = -0.7616 * b5 - white * 0.0168980;
+              const v = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.095;
+              b6 = white * 0.115926;
+              raw[i] = Math.tanh(v * 1.15);
+            }
+          }
+          const data = buffer.getChannelData(ch);
+          for (let i = 0; i < len; i++) data[i] = raw[i];
+          for (let i = 0; i < fade; i++) {
+            const t = i / fade;
+            data[i] = raw[i] * Math.sin(t * Math.PI * 0.5) + raw[len + i] * Math.cos(t * Math.PI * 0.5);
+          }
+        }
+        this.bufferCache[key] = buffer;
+        return buffer;
+      },
+      stopSound(immediate = false) {
+        const nodes = this.activeNodes;
+        this.activeNodes = [];
+        this.activeSound = null;
+        if (nodes.length && this.ctx) {
+          const fadeGain = nodes.find((n) => n._isLayerGain);
+          const stopAt = immediate ? this.ctx.currentTime + 0.02 : this.ctx.currentTime + 0.24;
+          if (fadeGain && !immediate) {
+            try {
+              fadeGain.gain.cancelScheduledValues(this.ctx.currentTime);
+              fadeGain.gain.setValueAtTime(fadeGain.gain.value, this.ctx.currentTime);
+              fadeGain.gain.linearRampToValueAtTime(0.0001, stopAt);
+            } catch (_) {}
+          }
+          setTimeout(() => {
+            nodes.forEach((n) => {
+              try { if (typeof n.stop === 'function') n.stop(); } catch (_) {}
+              try { n.disconnect(); } catch (_) {}
+            });
+          }, immediate ? 40 : 280);
+        }
+        this.syncUI();
+      },
+      startSound(mode) {
+        if (!mode || mode === 'off' || mode === 'none' || this.activeSound === mode) {
+          this.stopSound();
+          return;
+        }
+        const ctx = this.ensureCtx();
+        if (!ctx) {
+          this.showStatus('Browser blocked offline audio.');
+          return;
+        }
+        this.stopSound(true);
+        const layerGain = ctx.createGain();
+        layerGain._isLayerGain = true;
+        layerGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        layerGain.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 0.26);
+        layerGain.connect(this.masterGain);
+        this.activeNodes.push(layerGain);
+
+        if (mode === 'voice') {
+          const pinkSrc = ctx.createBufferSource();
+          pinkSrc.buffer = this.createNoiseBuffer('pink', 11);
+          pinkSrc.loop = true;
+          const speechFilter = ctx.createBiquadFilter();
+          speechFilter.type = 'bandpass';
+          speechFilter.frequency.value = 1050;
+          speechFilter.Q.value = 0.55;
+          const speechGain = ctx.createGain();
+          speechGain.gain.value = 0.85;
+          pinkSrc.connect(speechFilter);
+          speechFilter.connect(speechGain);
+          speechGain.connect(layerGain);
+          pinkSrc.start();
+
+          const brownSrc = ctx.createBufferSource();
+          brownSrc.buffer = this.createNoiseBuffer('brown', 13);
+          brownSrc.loop = true;
+          const lowFilter = ctx.createBiquadFilter();
+          lowFilter.type = 'lowpass';
+          lowFilter.frequency.value = 460;
+          const lowGain = ctx.createGain();
+          lowGain.gain.value = 0.6;
+          brownSrc.connect(lowFilter);
+          lowFilter.connect(lowGain);
+          lowGain.connect(layerGain);
+          brownSrc.start();
+          this.activeNodes.push(pinkSrc, speechFilter, speechGain, brownSrc, lowFilter, lowGain);
+        } else if (mode === 'rain') {
+          const src = ctx.createBufferSource();
+          src.buffer = this.createNoiseBuffer('pink', 11);
+          src.loop = true;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 1550;
+          const rainGain = ctx.createGain();
+          rainGain.gain.value = 0.88;
+          const lfo = ctx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.value = 0.14;
+          const lfoDepth = ctx.createGain();
+          lfoDepth.gain.value = 0.16;
+          lfo.connect(lfoDepth);
+          lfoDepth.connect(rainGain.gain);
+          src.connect(filter);
+          filter.connect(rainGain);
+          rainGain.connect(layerGain);
+          src.start();
+          lfo.start();
+          this.activeNodes.push(src, filter, rainGain, lfo, lfoDepth);
+        } else if (mode === 'fan') {
+          const src = ctx.createBufferSource();
+          src.buffer = this.createNoiseBuffer('brown', 13);
+          src.loop = true;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 580;
+          const fanGain = ctx.createGain();
+          fanGain.gain.value = 0.95;
+          src.connect(filter);
+          filter.connect(fanGain);
+          fanGain.connect(layerGain);
+          src.start();
+          this.activeNodes.push(src, filter, fanGain);
+        }
+        this.activeSound = mode;
+        this.syncUI();
+      },
+      playChime(double = false) {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        const tone = (freq, delay, dur, peak) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          const t0 = ctx.currentTime + delay;
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(peak, t0 + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.05);
+        };
+        const peak = Math.max(0.04, (this.volume / 100) * 0.16);
+        tone(528, 0, 0.9, peak);
+        if (double) tone(660, 0.24, 1.0, peak * 0.85);
+      },
+      toggleWake() {
+        if (this.wakeTimer) {
+          clearInterval(this.wakeTimer);
+          this.wakeTimer = null;
+          this.wakeRemaining = 0;
+          this.hideStatus();
+          this.syncUI();
+          return;
+        }
+        this.wakeRemaining = 60;
+        this.playChime(false);
+        const renderStep = () => {
+          const s = this.wakeRemaining;
+          if (s > 40) this.showStatus(`Wake reset (${s}s) · 1/3 Stand up & drink water`, 0);
+          else if (s > 20) this.showStatus(`Wake reset (${s}s) · 2/3 Cold water on face & wrists`, 0);
+          else this.showStatus(`Wake reset (${s}s) · 3/3 5 deep breaths & sit straight`, 0);
+        };
+        renderStep();
+        this.wakeTimer = setInterval(() => {
+          this.wakeRemaining -= 1;
+          if (this.wakeRemaining <= 0) {
+            clearInterval(this.wakeTimer);
+            this.wakeTimer = null;
+            this.playChime(true);
+            this.showStatus('Done — sit straight and start 1 small step.', 6000);
+            this.syncUI();
+            return;
+          }
+          renderStep();
+        }, 1000);
+        this.syncUI();
+      },
+      showStatus(msg, autoMs = 5000) {
+        if (!elements.shieldStatus) return;
+        if (this.statusHideTimer) {
+          clearTimeout(this.statusHideTimer);
+          this.statusHideTimer = null;
+        }
+        elements.shieldStatus.textContent = msg;
+        elements.shieldStatus.classList.add('is-visible');
+        if (autoMs > 0) {
+          this.statusHideTimer = setTimeout(() => this.hideStatus(), autoMs);
+        }
+      },
+      hideStatus() {
+        if (this.statusHideTimer) {
+          clearTimeout(this.statusHideTimer);
+          this.statusHideTimer = null;
+        }
+        elements.shieldStatus?.classList.remove('is-visible');
+      },
+      syncUI() {
+        document.querySelectorAll('#ft-shield-bar [data-ft-sound]').forEach((btn) => {
+          const s = btn.dataset.ftSound;
+          const active = s === 'off' ? !this.activeSound : s === this.activeSound;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        if (elements.wakeBtn) {
+          const on = !!this.wakeTimer;
+          elements.wakeBtn.textContent = on ? 'Cancel' : 'Wake 60s';
+          elements.wakeBtn.classList.toggle('is-active', on);
+          elements.wakeBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+      },
+    };
+
+    function getResumeNote(task) {
+      const key = topicKeyFromTask(task);
+      if (!key) return null;
+      try {
+        const cl = JSON.parse(localStorage.getItem(STORAGE_KEYS.CLOSED_LOOP) || '{}');
+        return cl?.resumeNotes?.[key] || null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function saveResumeNote(task, text) {
+      const key = topicKeyFromTask(task);
+      const cleaned = String(text || '').trim().slice(0, 140);
+      if (!key || !cleaned) return false;
+      try {
+        const cl = JSON.parse(localStorage.getItem(STORAGE_KEYS.CLOSED_LOOP) || '{}');
+        const next = cl && typeof cl === 'object' ? cl : {};
+        next.resumeNotes = next.resumeNotes && typeof next.resumeNotes === 'object' ? next.resumeNotes : {};
+        next.resumeNotes[key] = {
+          text: cleaned,
+          label: String(task?.missionTopic || task?.name || 'Focus Session').slice(0, 60),
+          savedAt: Date.now(),
+        };
+        next.updatedAt = Date.now();
+        localStorage.setItem(STORAGE_KEYS.CLOSED_LOOP, JSON.stringify(next));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function renderResumeNote(task) {
+      if (!elements.resumeNote) return;
+      const note = task && task.category !== 'Sleep' ? getResumeNote(task) : null;
+      if (note?.text) {
+        elements.resumeNote.textContent = `Restart from: ${note.text}`;
+        elements.resumeNote.classList.add('is-visible');
+      } else {
+        elements.resumeNote.textContent = '';
+        elements.resumeNote.classList.remove('is-visible');
+      }
+    }
+
+    function showRestartBar(task) {
+      if (!elements.restartBar || !elements.restartInput) return;
+      if (!task || task.category === 'Sleep') return;
+      pendingRestartTask = task;
+      const label = task.missionTopic || task.name || 'this session';
+      if (elements.restartLabel) {
+        elements.restartLabel.textContent = `Restart point for "${label}"? (1 line)`;
+      }
+      const existing = getResumeNote(task);
+      elements.restartInput.value = existing?.text || '';
+      elements.restartBar.classList.add('is-visible');
+      elements.restartInput.focus();
+    }
+
+    function hideRestartBar() {
+      pendingRestartTask = null;
+      elements.restartBar?.classList.remove('is-visible');
+    }
 
     // Calm display pace (shared with main app via localStorage — real elapsed time never slowed)
     const PACE_STORAGE_KEY = 'dt_timer_pace';
@@ -892,17 +1519,25 @@
         elements.taskInfo.style.display = 'block';
         elements.taskName.textContent = activeTask.name || activeTask.description || `${activeTask.category} - ${activeTask.subcategory}`;
         elements.taskCategory.textContent = `${activeTask.category || 'General'} / ${activeTask.subcategory || 'General'}`;
-        elements.taskStarted.textContent = `Started: ${formatTimestamp(startTime)}`;
+        elements.taskStarted.textContent = `Started: ${formatTimestamp(startTime || activeTask.startTime)}`;
+        if (elements.taskEntry) elements.taskEntry.style.display = 'none';
+        renderResumeNote(activeTask);
       } else {
         elements.taskInfo.style.display = 'none';
+        if (elements.taskEntry) elements.taskEntry.style.display = 'flex';
+        renderResumeNote(null);
+      }
+
+      if (elements.offlineBanner) {
+        elements.offlineBanner.classList.toggle('is-visible', offlineMode || !currentUser);
       }
 
       // Update button states
       elements.startBtn.disabled = status === 'running';
       elements.stopBtn.disabled = status === 'stopped';
-      elements.pauseBtn.disabled = status !== 'running';
-      elements.pauseBtn.innerHTML = status === 'paused' 
-        ? '<i class="fas fa-play"></i> Resume' 
+      elements.pauseBtn.disabled = status === 'stopped';
+      elements.pauseBtn.innerHTML = status === 'paused'
+        ? '<i class="fas fa-play"></i> Resume'
         : '<i class="fas fa-pause"></i> Pause';
       elements.resetBtn.disabled = status === 'stopped' && localElapsed === 0;
     }
@@ -943,10 +1578,21 @@
       }
     }
 
-    // Sync timer state to Firestore (skips identical redundant writes to save quota)
+    // Sync timer state to localStorage + Firestore (strict 3-state: running | paused | stopped)
     let lastSyncedSignature = '';
     async function syncTimerToCloud(newState) {
-      if (!db || !currentUser || !services) return;
+      try {
+        if (newState?.status === 'running' && newState?.activeTask) {
+          localStorage.setItem(STORAGE_KEYS.ACTIVE_TASK, JSON.stringify({
+            ...newState.activeTask,
+            startTime: newState.startTime || newState.activeTask.startTime,
+          }));
+        } else if (newState?.status === 'stopped') {
+          localStorage.removeItem(STORAGE_KEYS.ACTIVE_TASK);
+        }
+      } catch (_) {}
+
+      if (offlineMode || !db || !currentUser || !services) return;
       const sig = JSON.stringify({
         status: newState?.status || 'stopped',
         startTime: newState?.startTime || null,
@@ -961,30 +1607,31 @@
       } catch (e) {
         lastSyncedSignature = '';
         console.warn('Timer sync to cloud failed:', e);
-        showError('Failed to sync timer to cloud');
+        showError('Cloud sync paused — saved locally.');
       }
     }
 
-    // Start timer (locally and in cloud)
+    // 1-click Start (zero window.prompt() popups; smart category guess)
     async function startTimer(taskName = null, meta = null) {
       if (timerState.status === 'running') return;
-      if (!currentUser) {
-        showError('Please sign in to use the timer');
+      if (timerState.status === 'paused' && timerState.activeTask && !taskName && !meta) {
+        await resumeTimer();
         return;
       }
-
-      let name = taskName;
-      let resolvedMeta = meta;
-
-      if (!name && !resolvedMeta) {
-        name = prompt('Enter task name:');
-        if (!name) return;
-        const category = prompt('Category (Productive Work / Study / Physical Training / Time Waste / Sleep / Miscellaneous):', 'Productive Work');
-        if (!category) return;
-        const subcategory = prompt(`Subcategory for ${category}:`, 'General');
-        if (!subcategory) return;
-        resolvedMeta = { category, subcategory, description: name };
+      if (!currentUser && !offlineMode) {
+        offlineMode = true;
       }
+
+      hideRestartBar();
+      const inputVal = (elements.taskInput?.value || '').trim();
+      const name = String(taskName || inputVal || 'Focus Session').trim().slice(0, CONFIG.MAX_TEXT_LEN);
+      const guessed = guessCategory(name);
+      const resolvedMeta = meta || {
+        category: guessed.category,
+        subcategory: guessed.subcategory,
+        description: name,
+      };
+      if (elements.taskInput) elements.taskInput.value = '';
 
       const startTime = Date.now();
       timerState = {
@@ -994,17 +1641,20 @@
         activeTask: {
           name: name || resolvedMeta.subcategory,
           startTime,
-          ...resolvedMeta
-        }
+          ...resolvedMeta,
+        },
       };
 
       localElapsed = 0;
+      if (resolvedMeta.category === 'Sleep' && shield.activeSound) {
+        shield.stopSound();
+      }
       startTicking();
       updateUI();
       await syncTimerToCloud(timerState);
     }
 
-    // Pause timer
+    // Pause timer (keeps activeTask & elapsedBeforePause intact)
     async function pauseTimer() {
       if (timerState.status !== 'running') return;
 
@@ -1013,7 +1663,7 @@
         ...timerState,
         status: 'paused',
         elapsedBeforePause: localElapsed,
-        startTime: null
+        startTime: null,
       };
 
       stopTicking();
@@ -1037,31 +1687,34 @@
       await syncTimerToCloud(timerState);
     }
 
-    // Stop timer and save as completed task
+    // Stop timer and save completed task (online + localStorage backup)
     async function stopTimer() {
       if (timerState.status === 'stopped') return;
 
+      const completedTask = timerState.activeTask ? { ...timerState.activeTask } : null;
+      const origStart = timerState.activeTask?.startTime || timerState.startTime || (Date.now() - calculateElapsed());
       localElapsed = calculateElapsed();
 
-      // Save as completed task if there's an active task and meaningful duration (> 1 min)
-      if (timerState.activeTask && localElapsed > 60000) {
-        try {
-          const normalizedTask = normalizeTask({
-            id: String(Date.now()),
-            ...timerState.activeTask,
-            startTime: timerState.startTime || timerState.activeTask.startTime,
-            endTime: Date.now(),
-            duration: Math.max(1, Math.round(localElapsed / 60000)),
-            date: getDateString(timerState.startTime || timerState.activeTask.startTime),
-            updatedAt: Date.now(),
-          });
-          
-          if (normalizedTask && services) {
-            // Use shared syncTask function with initialized Firebase services
-            await syncTask(services, currentUser.uid, normalizedTask);
+      if (completedTask && localElapsed >= 1000) {
+        const normalizedTask = normalizeTask({
+          id: String(Date.now()),
+          ...completedTask,
+          startTime: origStart,
+          endTime: Date.now(),
+          duration: Math.max(1, Math.round(localElapsed / 60000)),
+          date: getDateString(origStart),
+          updatedAt: Date.now(),
+        });
+        if (normalizedTask) {
+          saveTaskLocally(normalizedTask);
+          if (!offlineMode && currentUser && services) {
+            try {
+              await syncTask(services, currentUser.uid, normalizedTask);
+            } catch (e) {
+              console.warn('Failed to sync completed task:', e);
+              showError('Saved locally — will sync when online.');
+            }
           }
-        } catch (e) {
-          console.warn('Failed to save completed task:', e);
         }
       }
 
@@ -1069,13 +1722,16 @@
         status: 'stopped',
         startTime: null,
         elapsedBeforePause: 0,
-        activeTask: null
+        activeTask: null,
       };
 
       localElapsed = 0;
       stopTicking();
       updateUI();
       await syncTimerToCloud(timerState);
+      if (completedTask && PRODUCTIVE_CATEGORIES.has(completedTask.category)) {
+        showRestartBar(completedTask);
+      }
     }
 
     // Reset timer (clear without saving)
@@ -1086,10 +1742,11 @@
         status: 'stopped',
         startTime: null,
         elapsedBeforePause: 0,
-        activeTask: null
+        activeTask: null,
       };
 
       localElapsed = 0;
+      hideRestartBar();
       stopTicking();
       updateUI();
       syncTimerToCloud(timerState);
@@ -1142,27 +1799,29 @@
           }
         }
         else if (cloudState.status === 'paused') {
-          const nextElapsed = Number(cloudState.elapsedBeforePause || 0);
-          if (timerState.status === 'running') {
-            localElapsed = calculateElapsed();
+          if (!cloudState.activeTask) {
+            // Legacy stop written as paused with no active task -> treat cleanly as stopped
             timerState = {
-              ...timerState,
-              status: 'paused',
-              elapsedBeforePause: localElapsed,
-              startTime: null
+              status: 'stopped',
+              startTime: null,
+              elapsedBeforePause: 0,
+              activeTask: null,
             };
+            localElapsed = 0;
             stopTicking();
             updateUI();
-          } else if (timerState.status === 'stopped' && cloudState.activeTask) {
-            timerState = {
-              status: 'paused',
-              startTime: null,
-              elapsedBeforePause: nextElapsed,
-              activeTask: cloudState.activeTask
-            };
-            localElapsed = nextElapsed;
-            updateUI();
+            return;
           }
+          const nextElapsed = Number(cloudState.elapsedBeforePause || 0);
+          timerState = {
+            status: 'paused',
+            startTime: null,
+            elapsedBeforePause: nextElapsed,
+            activeTask: cloudState.activeTask,
+          };
+          localElapsed = nextElapsed;
+          stopTicking();
+          updateUI();
         }
         else if (cloudState.status === 'stopped' && timerState.status !== 'stopped') {
           timerState = {
@@ -1279,8 +1938,63 @@
       }
     });
 
+    function enterOfflineMode() {
+      offlineMode = true;
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.ACTIVE_TASK) || 'null');
+        if (saved && saved.startTime && timerState.status === 'stopped') {
+          timerState = {
+            status: 'running',
+            startTime: Number(saved.startTime),
+            elapsedBeforePause: 0,
+            activeTask: saved,
+          };
+          localElapsed = calculateElapsed();
+          startTicking();
+        }
+      } catch (_) {}
+      elements.syncStatus.className = 'sync-status';
+      elements.syncText.textContent = 'Offline / local only';
+      updateUI();
+      showTimerUI();
+    }
+
+    function applyAutostartParams() {
+      const params = new URLSearchParams(window.location.search);
+      const autostart = params.get('autostart') === '1';
+      const rawSound = params.get('sound') || '';
+      const allowedSounds = {
+        voice_mask: 'voice',
+        rain: 'rain',
+        fan: 'fan',
+        none: 'off',
+      };
+      const mappedSound = Object.prototype.hasOwnProperty.call(allowedSounds, rawSound)
+        ? allowedSounds[rawSound]
+        : null;
+      if (autostart || rawSound) {
+        const cleanUrl = window.location.pathname + window.location.hash;
+        try { window.history.replaceState({}, '', cleanUrl); } catch (_) {}
+      }
+      if (mappedSound && mappedSound !== 'off') {
+        shield.startSound(mappedSound);
+      }
+      if (autostart) {
+        if (!currentUser && !offlineMode) {
+          enterOfflineMode();
+        }
+        if (timerState.status === 'stopped') {
+          startTimer('Focus Session');
+        }
+      }
+    }
+
     // Button event listeners
     elements.startBtn.addEventListener('click', () => startTimer());
+    elements.taskInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && timerState.status === 'stopped') startTimer();
+    });
+    elements.authOfflineBtn?.addEventListener('click', () => enterOfflineMode());
     elements.pauseBtn.addEventListener('click', () => {
       if (timerState.status === 'running') pauseTimer();
       else if (timerState.status === 'paused') resumeTimer();
@@ -1288,6 +2002,27 @@
     elements.stopBtn.addEventListener('click', stopTimer);
     elements.resetBtn.addEventListener('click', resetTimer);
     elements.fullscreenToggleBtn.addEventListener('click', toggleFullscreen);
+    document.querySelectorAll('#ft-shield-bar [data-ft-sound]').forEach((btn) => {
+      btn.addEventListener('click', () => shield.startSound(btn.dataset.ftSound));
+    });
+    elements.wakeBtn?.addEventListener('click', () => shield.toggleWake());
+    elements.restartSaveBtn?.addEventListener('click', () => {
+      if (pendingRestartTask) {
+        saveResumeNote(pendingRestartTask, elements.restartInput?.value || '');
+      }
+      hideRestartBar();
+    });
+    elements.restartInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        if (pendingRestartTask) {
+          saveResumeNote(pendingRestartTask, elements.restartInput?.value || '');
+        }
+        hideRestartBar();
+      } else if (e.key === 'Escape') {
+        hideRestartBar();
+      }
+    });
+    elements.restartSkipBtn?.addEventListener('click', () => hideRestartBar());
     document.querySelectorAll('#timer-pace-bar .timer-pace-btn').forEach((btn) => {
       btn.addEventListener('click', () => setPaceMode(btn.dataset.pace));
     });
@@ -1295,8 +2030,22 @@
       if (e.key === PACE_STORAGE_KEY) {
         const saved = Number(e.newValue);
         if (VALID_PACES.includes(saved)) setPaceMode(saved, { persist: false });
+      } else if (e.key === STORAGE_KEYS.CLOSED_LOOP) {
+        renderResumeNote(timerState.activeTask);
+      } else if (e.key === STORAGE_KEYS.SHIELD_PREFS) {
+        try {
+          const prefs = JSON.parse(e.newValue || '{}');
+          const v = Number(prefs.volume);
+          if (Number.isFinite(v)) {
+            shield.volume = Math.min(100, Math.max(0, v));
+            if (shield.masterGain && shield.ctx) {
+              shield.masterGain.gain.setTargetAtTime(shield.volume / 100, shield.ctx.currentTime, 0.04);
+            }
+          }
+        } catch (_) {}
       }
     });
+    shield.syncUI();
     setPaceMode(paceSeconds, { persist: false });
 
     // Clean up listener on unload WITHOUT pausing a running timer across tabs/devices
@@ -1305,11 +2054,16 @@
         try { unsubscribeTimer(); } catch (_) {}
         unsubscribeTimer = null;
       }
+      if (shield.wakeTimer) {
+        clearInterval(shield.wakeTimer);
+        shield.wakeTimer = null;
+      }
     });
 
     // Initialize (reuse shared FirebaseServices — no duplicate SDK imports needed)
     initFirebase().then(() => {
       updateUI();
+      applyAutostartParams();
     });
   </script>
 </body>

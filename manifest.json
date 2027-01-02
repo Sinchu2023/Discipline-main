@@ -1,0 +1,24 @@
+{
+  "name": "Discipline Tracker Pro",
+  "short_name": "Discipline",
+  "description": "Private offline-ready focus timer and study tracker.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#050506",
+  "theme_color": "#050506",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23050506'/%3E%3Ccircle cx='96' cy='96' r='58' fill='none' stroke='%2334d399' stroke-width='10'/%3E%3Cpath d='M96 62v38l24 14' fill='none' stroke='%23f4f4f6' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23050506'/%3E%3Ccircle cx='256' cy='256' r='154' fill='none' stroke='%2334d399' stroke-width='26'/%3E%3Cpath d='M256 164v102l64 38' fill='none' stroke='%23f4f4f6' stroke-width='26' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

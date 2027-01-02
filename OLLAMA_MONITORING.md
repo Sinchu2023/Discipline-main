@@ -91,20 +91,24 @@ All three showing activity at the same time = your app is successfully talking t
 |---|---|
 | Log file not found | Ollama was never run — open Ollama from Start Menu first |
 | `ollama ps` shows nothing | No model loaded yet — open Insights to trigger a load |
-| `POST /api/generate 404` | Wrong model name in `CONFIG.OLLAMA.MODEL` in `app.js` |
+| `POST /api/generate 404` | Wrong or missing model — run `ollama list` and pick `qwen3.5:4b` (or installed model) |
 | `POST /api/generate` takes 5+ min | `qwen2.5:3b` is running on CPU only — check GPU drivers |
 | No log lines appear when Insights opens | CORS blocked — check `OLLAMA_ORIGINS` env var |
 
-### Set OLLAMA_ORIGINS (required for browser access)
+### Lock down `OLLAMA_HOST` and `OLLAMA_ORIGINS` (required for safe browser access)
 ```powershell
-# Run once in PowerShell as Admin, then restart Ollama
-[System.Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "*", "Machine")
+# Run once in PowerShell (User scope, NO Admin needed), then restart Ollama
+[System.Environment]::SetEnvironmentVariable("OLLAMA_HOST", "127.0.0.1:11434", "User")
+[System.Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "https://sinchu2023.github.io", "User")
 ```
 
-Or more restrictively (replace with your actual URL):
-```powershell
-[System.Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "http://localhost:5500,file://", "Machine")
-```
+> **Security Warning:** **NEVER** set `OLLAMA_ORIGINS` to `"*"` or include `file://`.
+> Ollama has no login/password — `"*"` lets *any* website you visit pull/delete models and use your GPU, and `file://` lets any downloaded HTML file do the same.
+> Only add `,http://127.0.0.1:5500` temporarily if you are testing locally, then remove it.
+> Verify Ollama is bound to loopback only (`127.0.0.1`, never `0.0.0.0`):
+> ```powershell
+> Get-NetTCPConnection -LocalPort 11434 -State Listen | Format-Table LocalAddress, LocalPort, OwningProcess
+> ```
 
 ---
 
