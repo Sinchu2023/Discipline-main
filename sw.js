@@ -6,8 +6,8 @@
  * - NEVER caches local AI/bridge traffic, Firebase Auth/Firestore, or GitHub API.
  */
 
-const CACHE_NAME = "dt-pro-v2-2027-01-02";
-const RUNTIME_CACHE_NAME = "dt-pro-runtime-v2-2027-01-02";
+const CACHE_NAME = "dt-pro-v3-2027-01-02-fast";
+const RUNTIME_CACHE_NAME = "dt-pro-runtime-v3-2027-01-02-fast";
 
 const APP_SHELL_URLS = [
   "./",
@@ -83,13 +83,15 @@ function isCacheableResponse(response) {
 }
 
 self.addEventListener("install", (event) => {
+  self.skipWaiting();
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
       await Promise.allSettled(
         APP_SHELL_URLS.map(async (assetUrl) => {
-          const req = new Request(assetUrl, { cache: "reload" });
-          const res = await fetch(req);
+          const existing = await cache.match(assetUrl, { ignoreSearch: true });
+          if (existing) return;
+          const res = await fetch(assetUrl);
           if (res && res.ok) {
             await cache.put(assetUrl, res);
           }
@@ -119,10 +121,55 @@ self.addEventListener("message", (event) => {
   }
 });
 
+function fetchWithTimeout(request, timeoutMs = 2500) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
+    fetch(request).then(
+      (res) => { clearTimeout(timer); resolve(res); },
+      (err) => { clearTimeout(timer); reject(err); },
+    );
+  });
+}
+
 async function handleAppShellRequest(request, url) {
   const cache = await caches.open(CACHE_NAME);
+
+  // Versioned JS/CSS/manifest assets: instant cache-first (background refresh if unversioned)
+  if (request.mode !== "navigate") {
+    const exactMatch = await cache.match(request);
+    if (exactMatch) {
+      if (!url.search) {
+        fetch(request)
+          .then((fresh) => {
+            if (fresh && fresh.ok) cache.put(request, fresh.clone()).catch(() => {});
+          })
+          .catch(() => {});
+      }
+      return exactMatch;
+    }
+    try {
+      const networkResponse = await fetchWithTimeout(request, 5000);
+      if (networkResponse && networkResponse.ok) {
+        await cache.put(request, networkResponse.clone());
+        if (url.search) {
+          await cache.put(canonicalKey(url), networkResponse.clone());
+        }
+      }
+      return networkResponse;
+    } catch (_) {
+      const relaxedMatch = await cache.match(canonicalKey(url), { ignoreSearch: true });
+      if (relaxedMatch) return relaxedMatch;
+      return new Response("Offline", {
+        status: 503,
+        statusText: "Offline",
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
+  }
+
+  // HTML navigation: fast 2.5s network-first so updates arrive without hanging on slow DNS/Wi-Fi
   try {
-    const networkResponse = await fetch(request);
+    const networkResponse = await fetchWithTimeout(request, 2500);
     if (networkResponse && networkResponse.ok) {
       await cache.put(request, networkResponse.clone());
       if (url.search) {
@@ -137,14 +184,12 @@ async function handleAppShellRequest(request, url) {
     const relaxedMatch = await cache.match(canonicalKey(url), { ignoreSearch: true });
     if (relaxedMatch) return relaxedMatch;
 
-    if (request.mode === "navigate") {
-      if (url.pathname.includes("/fullscreen-timer/")) {
-        const ftFallback = await cache.match("./fullscreen-timer/index.html", { ignoreSearch: true });
-        if (ftFallback) return ftFallback;
-      }
-      const rootFallback = (await cache.match("./index.html")) || (await cache.match("./"));
-      if (rootFallback) return rootFallback;
+    if (url.pathname.includes("/fullscreen-timer/")) {
+      const ftFallback = await cache.match("./fullscreen-timer/index.html", { ignoreSearch: true });
+      if (ftFallback) return ftFallback;
     }
+    const rootFallback = (await cache.match("./index.html")) || (await cache.match("./"));
+    if (rootFallback) return rootFallback;
 
     return new Response("Offline", {
       status: 503,
@@ -158,14 +203,8 @@ async function handleStaticCdnRequest(request) {
   const cache = await caches.open(RUNTIME_CACHE_NAME);
   const cached = await cache.match(request);
   if (cached) {
-    // Quiet background refresh only when online.
-    fetch(request)
-      .then((fresh) => {
-        if (isCacheableResponse(fresh)) {
-          cache.put(request, fresh.clone()).catch(() => {});
-        }
-      })
-      .catch(() => {});
+    // Versioned CDN bundles (Firebase 10.13.2, SheetJS 0.20.3, FA 6.4.0, gstatic fonts) are immutable —
+    // serve instantly from cache with zero redundant background bandwidth.
     return cached;
   }
 
