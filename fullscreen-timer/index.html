@@ -54,14 +54,14 @@
       .status-badge {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 16px;
+        gap: 5px;
+        padding: 3px 10px;
         border-radius: 999px;
-        font-size: 0.75rem;
+        font-size: 0.58rem;
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.1em;
-        margin-bottom: 24px;
+        margin-bottom: 8px;
         transition: all 0.3s ease;
         background: var(--bg-elevated);
         border: 1px solid var(--card-border);
@@ -82,8 +82,8 @@
         border-color: var(--card-border);
       }
       .status-badge .pulse {
-        width: 8px;
-        height: 8px;
+        width: 5px;
+        height: 5px;
         border-radius: 50%;
         background: currentColor;
         animation: pulse 7s ease-in-out infinite;
@@ -98,23 +98,23 @@
         50% { opacity: 0.35; transform: scale(0.86); }
       }
       .task-info {
-        max-width: 600px;
-        margin: 0 auto 24px;
-        padding: 16px;
+        max-width: 380px;
+        margin: 0 auto 10px;
+        padding: 7px 12px;
         background: var(--bg-elevated);
         border: 1px solid var(--card-border);
-        border-radius: 12px;
+        border-radius: 8px;
         box-shadow: var(--shadow);
       }
       .task-label {
-        font-size: 0.75rem;
+        font-size: 0.56rem;
         color: var(--fg-muted);
         text-transform: uppercase;
         letter-spacing: 0.1em;
-        margin-bottom: 4px;
+        margin-bottom: 2px;
       }
       .task-name {
-        font-size: 1.1rem;
+        font-size: 0.78rem;
         font-weight: 600;
         color: var(--fg);
         word-break: break-word;
@@ -122,9 +122,9 @@
       .task-meta {
         display: flex;
         justify-content: center;
-        gap: 24px;
-        margin-top: 12px;
-        font-size: 0.8rem;
+        gap: 12px;
+        margin-top: 4px;
+        font-size: 0.62rem;
         color: var(--fg-muted);
       }
       .timer-display {
@@ -214,20 +214,20 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
-        margin: 18px auto 0;
+        gap: 2px;
+        margin: 10px auto 0;
         width: fit-content;
-        padding: 4px 7px;
+        padding: 2px 5px;
         border-radius: 999px;
         border: 1px solid rgba(255, 255, 255, 0.08);
         background: rgba(10, 10, 12, 0.72);
       }
       .timer-pace-label {
-        font-size: 0.7rem;
+        font-size: 0.56rem;
         letter-spacing: 0.08em;
         text-transform: uppercase;
         color: #8a8a93;
-        padding: 0 6px 0 5px;
+        padding: 0 4px 0 3px;
         user-select: none;
       }
       .timer-pace-btn {
@@ -237,9 +237,9 @@
         color: #9a9aa3;
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         font-variant-numeric: tabular-nums;
-        font-size: 0.76rem;
+        font-size: 0.62rem;
         font-weight: 500;
-        padding: 4px 11px;
+        padding: 2px 7px;
         border-radius: 999px;
         cursor: pointer;
         transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
@@ -266,23 +266,23 @@
       }
       .controls {
         display: flex;
-        gap: 16px;
+        gap: 6px;
         justify-content: center;
         flex-wrap: wrap;
-        margin-top: 32px;
+        margin-top: 12px;
       }
       .btn {
         display: inline-flex;
         align-items: center;
-        gap: 10px;
-        padding: 14px 28px;
-        font-size: 1rem;
+        gap: 5px;
+        padding: 5px 12px;
+        font-size: 0.68rem;
         font-weight: 600;
         border: none;
-        border-radius: 10px;
+        border-radius: 6px;
         cursor: pointer;
         transition: all 0.2s ease;
-        min-width: 140px;
+        min-width: 68px;
         justify-content: center;
       }
       .btn:disabled {
@@ -310,7 +310,7 @@
       .btn-danger {
         background: transparent;
         color: var(--fg);
-        border: 2px solid var(--fg);
+        border: 1px solid var(--fg);
       }
       .btn-danger:hover:not(:disabled) {
         transform: translateY(-2px);
@@ -329,7 +329,7 @@
       .btn-warning {
         background: transparent;
         color: var(--fg);
-        border: 2px solid var(--fg-muted);
+        border: 1px solid var(--fg-muted);
       }
       .btn-warning:hover:not(:disabled) {
         transform: translateY(-2px);
@@ -337,17 +337,17 @@
         color: var(--bg);
       }
       .sync-status {
-        margin-top: 24px;
+        margin-top: 10px;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 8px;
-        font-size: 0.75rem;
+        gap: 5px;
+        font-size: 0.58rem;
         color: var(--fg-muted);
       }
       .sync-status .dot {
-        width: 8px;
-        height: 8px;
+        width: 5px;
+        height: 5px;
         border-radius: 50%;
         background: var(--fg-muted);
       }
@@ -373,41 +373,41 @@
         display: block;
       }
       .keyboard-hints {
-        margin-top: 32px;
+        margin-top: 10px;
         display: flex;
-        gap: 16px;
+        gap: 6px;
         justify-content: center;
         flex-wrap: wrap;
-        font-size: 0.7rem;
+        font-size: 0.56rem;
         color: var(--fg-muted);
       }
       .kbd {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 4px 10px;
+        gap: 4px;
+        padding: 2px 6px;
         background: var(--bg-elevated);
         border: 1px solid var(--card-border);
-        border-radius: 6px;
+        border-radius: 4px;
         font-family: inherit;
       }
       .kbd kbd {
         font-family: inherit;
-        font-size: 0.7rem;
-        padding: 1px 6px;
+        font-size: 0.56rem;
+        padding: 1px 4px;
         background: var(--card-border);
         border-radius: 3px;
       }
       .fullscreen-toggle {
         position: fixed;
-        top: 20px;
-        right: 20px;
+        top: 12px;
+        right: 12px;
         z-index: 100;
       }
       .fullscreen-toggle .btn {
         min-width: auto;
-        padding: 10px 16px;
-        font-size: 0.85rem;
+        padding: 4px 9px;
+        font-size: 0.64rem;
       }
       @media (max-width: 480px) {
         .timer-display {
@@ -415,8 +415,8 @@
           letter-spacing: 0.01em;
         }
         .btn {
-          min-width: 120px;
-          padding: 12px 20px;
+          min-width: 60px;
+          padding: 5px 10px;
         }
         .task-meta {
           flex-direction: column;
