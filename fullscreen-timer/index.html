@@ -497,7 +497,7 @@
       <button type="button" class="timer-pace-btn is-active" data-pace="10" aria-pressed="true" title="Calm updates every 10 real seconds (exact time saved on stop)">10s</button>
       <button type="button" class="timer-pace-btn" data-pace="5" aria-pressed="false" title="Updates every 5 real seconds (exact time saved on stop)">5s</button>
       <button type="button" class="timer-pace-btn" data-pace="60" aria-pressed="false" title="Hide seconds — update every minute (exact time saved on stop)">1m</button>
-      <button type="button" class="timer-pace-btn" data-pace="1" aria-pressed="false" title="Continuous liquid silk roll (feels seamless)">1s</button>
+      <button type="button" class="timer-pace-btn" data-pace="1" aria-pressed="false" title="Continuous 1000ms roll (zero pause, real-time synced)">1s</button>
     </div>
 
     <div class="sync-status" id="sync-status">
@@ -647,7 +647,78 @@
     let lastDisplayedText = null;
     let silkReelRefs = [];
     let silkLayoutKey = '';
+    let continuousRafId = null;
     const SILK_REEL_H_EM = 1.38;
+
+    function computeContinuousPositions(elapsedMs) {
+      const safeMs = Math.max(0, elapsedMs);
+      const totalSec = Math.floor(safeMs / 1000);
+      const frac = (safeMs % 1000) / 1000;
+      const sec = totalSec % 60;
+      const min = Math.floor(totalSec / 60) % 60;
+      const hr = Math.floor(totalSec / 3600);
+      const s2 = sec % 10;
+      const s1 = Math.floor(sec / 10);
+      const m2 = min % 10;
+      const m1 = Math.floor(min / 10);
+      const h2 = hr % 10;
+      const h1 = Math.floor(hr / 10) % 10;
+      // Swiss odometer carry: each higher wheel glides smoothly during the exact final 1000ms
+      return [
+        h1 + (h2 === 9 && min === 59 && sec === 59 ? frac : 0),
+        h2 + (min === 59 && sec === 59 ? frac : 0),
+        m1 + (m2 === 9 && sec === 59 ? frac : 0),
+        m2 + (sec === 59 ? frac : 0),
+        s1 + (s2 === 9 ? frac : 0),
+        s2 + frac,
+      ];
+    }
+
+    function stopContinuousRoll() {
+      if (continuousRafId !== null) {
+        cancelAnimationFrame(continuousRafId);
+        continuousRafId = null;
+      }
+    }
+
+    function renderContinuousFrame() {
+      if (timerState.status !== 'running' || paceSeconds !== 1) {
+        continuousRafId = null;
+        return;
+      }
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      if (reduceMotion) {
+        continuousRafId = null;
+        return;
+      }
+      localElapsed = calculateElapsed();
+      const text = formatTime(localElapsed);
+      if (silkLayoutKey !== '2:2:2' || silkReelRefs.length !== 6) {
+        ensureSilkLayout(text);
+      }
+      const positions = computeContinuousPositions(localElapsed);
+      for (let i = 0; i < 6; i++) {
+        const ref = silkReelRefs[i];
+        if (!ref) continue;
+        if (ref.wrapTimer) {
+          clearTimeout(ref.wrapTimer);
+          ref.wrapTimer = null;
+        }
+        ref.track.style.transition = 'none';
+        ref.track.style.transform = `translate3d(0, ${-positions[i] * SILK_REEL_H_EM}em, 0)`;
+        ref.index = positions[i];
+      }
+      if (text !== lastDisplayedText) {
+        elements.timerDisplay.setAttribute('aria-label', text);
+        lastDisplayedText = text;
+      }
+      continuousRafId = requestAnimationFrame(renderContinuousFrame);
+    }
+
+    function shouldUseContinuousRoll() {
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      return timerState.status === 'running' && paceSeconds === 1 && !reduceMotion;
+    }
 
     // Each reel holds 0..maxDigit plus a trailing duplicate '0' so wrapping (9->0 or 5->0)
     // glides 1 step forward seamlessly — never rewinding backwards.
@@ -794,8 +865,13 @@
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
       lastDisplayedText = null;
-      const text = formatDisplayTime(localElapsed, timerState.status === 'running');
-      applyTimerDigits(text, { immediate: true });
+      if (timerState.status === 'running') {
+        startTicking();
+      } else {
+        stopTicking();
+        const text = formatDisplayTime(localElapsed, false);
+        applyTimerDigits(text, { immediate: true });
+      }
     }
 
     // Update UI based on timer state
@@ -839,9 +915,17 @@
       return timerState.elapsedBeforePause;
     }
 
-    // Check real wall clock every 1s, glide display only on the chosen calm pace
+    // 1s mode uses continuous requestAnimationFrame tied directly to real wall-clock elapsed % 1000.
+    // 5s/10s/1m modes check real wall clock every 1s and glide calmly on the chosen bucket.
     function startTicking() {
-      if (tickInterval) clearInterval(tickInterval);
+      stopTicking();
+      if (shouldUseContinuousRoll()) {
+        continuousRafId = requestAnimationFrame(renderContinuousFrame);
+        return;
+      }
+      localElapsed = calculateElapsed();
+      const initText = formatDisplayTime(localElapsed, timerState.status === 'running');
+      applyTimerDigits(initText, { immediate: true });
       tickInterval = setInterval(() => {
         localElapsed = calculateElapsed();
         const nextText = formatDisplayTime(localElapsed, true);
@@ -852,6 +936,7 @@
     }
 
     function stopTicking() {
+      stopContinuousRoll();
       if (tickInterval) {
         clearInterval(tickInterval);
         tickInterval = null;
