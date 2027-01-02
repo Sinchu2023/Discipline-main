@@ -7,10 +7,20 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com; connect-src 'self' http://127.0.0.1:11434 http://127.0.0.1:17777 https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.github.com https://www.gstatic.com https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self';" />
   <title>Fullscreen Timer - Discipline Tracker Pro</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' x='8' font-size='48'%3E%E2%8F%B1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="stylesheet" data-async-css href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" />
+  <link rel="stylesheet" data-async-css href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" />
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  </noscript>
+  <script>
+    document.querySelectorAll('link[data-async-css]').forEach(function(link) {
+      if (link.sheet) { link.media = 'all'; return; }
+      link.addEventListener('load', function() { link.media = 'all'; }, { once: true });
+    });
+  </script>
   <style>
       * {
         margin: 0;
@@ -723,7 +733,7 @@
 
   <script type="module">
     // Import shared Firebase services from main app (firebase-service.js initializes once globally)
-    import { initializeFirebaseServices, syncTask } from '../firebase-service.js?v=2027-01-02-v2';
+    import { initializeFirebaseServices, syncTask } from '../firebase-service.js?v=2027-01-02-fast';
     let services = null;
     
     // Configuration constants (mirrored from main app's CONFIG)
@@ -2068,6 +2078,27 @@
         shield.wakeTimer = null;
       }
     });
+
+    // Paint the calm silk clock immediately (0ms) before Firebase finishes connecting
+    try {
+      const savedActive = JSON.parse(localStorage.getItem(STORAGE_KEYS.ACTIVE_TASK) || 'null');
+      const hasCachedUser = !!localStorage.getItem('discipline_tracker_firebase_user');
+      if (savedActive && savedActive.startTime) {
+        timerState = {
+          status: 'running',
+          startTime: Number(savedActive.startTime),
+          elapsedBeforePause: 0,
+          activeTask: savedActive,
+        };
+        localElapsed = calculateElapsed();
+        startTicking();
+        updateUI();
+        showTimerUI();
+      } else if (hasCachedUser) {
+        updateUI();
+        showTimerUI();
+      }
+    } catch (_) {}
 
     // Initialize (reuse shared FirebaseServices — no duplicate SDK imports needed)
     initFirebase().then(() => {

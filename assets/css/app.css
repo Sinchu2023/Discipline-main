@@ -7453,3 +7453,25 @@ button.github-cell:hover {
     justify-content: flex-end;
   }
 }
+
+/* Skip layout & paint for heavy below-the-fold sections during initial boot */
+.graph-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+#github-heatmap-container {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+}
+#master-msg-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+.study-pipeline {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
+}
+#tasks-list {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}

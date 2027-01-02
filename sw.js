@@ -6,8 +6,8 @@
  * - NEVER caches local AI/bridge traffic, Firebase Auth/Firestore, or GitHub API.
  */
 
-const CACHE_NAME = "dt-pro-v3-2027-01-02-fast";
-const RUNTIME_CACHE_NAME = "dt-pro-runtime-v3-2027-01-02-fast";
+const CACHE_NAME = "dt-pro-v4-2027-01-02-fast";
+const RUNTIME_CACHE_NAME = "dt-pro-runtime-v4-2027-01-02-fast";
 
 const APP_SHELL_URLS = [
   "./",
@@ -83,7 +83,6 @@ function isCacheableResponse(response) {
 }
 
 self.addEventListener("install", (event) => {
-  self.skipWaiting();
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
@@ -121,7 +120,7 @@ self.addEventListener("message", (event) => {
   }
 });
 
-function fetchWithTimeout(request, timeoutMs = 2500) {
+function fetchWithTimeout(request, timeoutMs = 1500) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
     fetch(request).then(
@@ -167,9 +166,9 @@ async function handleAppShellRequest(request, url) {
     }
   }
 
-  // HTML navigation: fast 2.5s network-first so updates arrive without hanging on slow DNS/Wi-Fi
+  // HTML navigation: fast 1.5s network-first so updates arrive without hanging on slow DNS/Wi-Fi
   try {
-    const networkResponse = await fetchWithTimeout(request, 2500);
+    const networkResponse = await fetchWithTimeout(request, 1500);
     if (networkResponse && networkResponse.ok) {
       await cache.put(request, networkResponse.clone());
       if (url.search) {

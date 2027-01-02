@@ -92,9 +92,17 @@
     }
   }
 
+  function scheduleRegistration() {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(() => registerServiceWorker(), { timeout: 2500 });
+    } else {
+      window.setTimeout(registerServiceWorker, 1500);
+    }
+  }
+
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", registerServiceWorker, { once: true });
+    document.addEventListener("DOMContentLoaded", scheduleRegistration, { once: true });
   } else {
-    registerServiceWorker();
+    scheduleRegistration();
   }
 })();
