@@ -42,12 +42,13 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 20px;
-        overflow: hidden;
+        padding: 16px;
+        overflow-x: hidden;
+        overflow-y: auto;
       }
       .timer-container {
         width: 100%;
-        max-width: 1360px;
+        max-width: min(96vw, 1680px);
         text-align: center;
       }
       .status-badge {
@@ -128,12 +129,12 @@
       }
       .timer-display {
         font-family: 'SF Mono', 'Consolas', 'Fira Code', 'JetBrains Mono', 'Courier New', monospace;
-        font-size: clamp(3.4rem, 11.5vw, 9.2rem);
+        font-size: clamp(4.2rem, min(18.5vw, 31vh), 16.5rem);
         font-weight: 700;
         font-variant-numeric: tabular-nums;
-        letter-spacing: 0.02em;
+        letter-spacing: 0.01em;
         line-height: 1;
-        margin: 26px 0 36px;
+        margin: 14px 0 22px;
         color: var(--fg);
         opacity: 0.72;
         transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1);
@@ -166,7 +167,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 0.08em;
+        gap: 0.06em;
       }
       .silk-pair {
         display: inline-flex;
@@ -178,20 +179,20 @@
         align-items: center;
         justify-content: center;
         color: rgba(255, 255, 255, 0.45);
-        font-size: 0.88em;
+        font-size: 0.86em;
         line-height: 1;
-        padding: 0 0.04em;
+        padding: 0 0.02em;
         transform: translateY(-0.04em);
       }
       .silk-reel {
         position: relative;
-        width: 0.68em;
-        height: 1.32em;
+        width: 0.64em;
+        height: 1.38em;
         overflow: hidden;
-        border-radius: 0.14em;
+        border-radius: 0.12em;
         background: rgba(255, 255, 255, 0.025);
-        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
-        mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+        mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
       }
       .silk-track {
         display: flex;
@@ -201,8 +202,9 @@
         transition: transform var(--silk-ms, 920ms) var(--silk-ease, cubic-bezier(0.45, 0, 0.55, 1));
       }
       .silk-digit {
-        height: 1.32em;
-        line-height: 1.32em;
+        flex: 0 0 1.38em;
+        height: 1.38em;
+        line-height: 1.38em;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -409,7 +411,7 @@
       }
       @media (max-width: 480px) {
         .timer-display {
-          font-size: clamp(2.15rem, 11.2vw, 3.3rem);
+          font-size: clamp(2.6rem, 15.5vw, 4.4rem);
           letter-spacing: 0.01em;
         }
         .btn {
@@ -645,6 +647,7 @@
     let lastDisplayedText = null;
     let silkReelRefs = [];
     let silkLayoutKey = '';
+    const SILK_REEL_H_EM = 1.38;
 
     // Each reel holds 0..maxDigit plus a trailing duplicate '0' so wrapping (9->0 or 5->0)
     // glides 1 step forward seamlessly — never rewinding backwards.
@@ -667,7 +670,7 @@
       reel.appendChild(track);
       const initNum = Math.min(maxDigit, Math.max(0, Number(initialChar) || 0));
       track.style.transition = 'none';
-      track.style.transform = `translate3d(0, ${-initNum * 1.32}em, 0)`;
+      track.style.transform = `translate3d(0, ${-initNum * SILK_REEL_H_EM}em, 0)`;
       return { reel, track, maxDigit, index: initNum, wrapTimer: null };
     }
 
@@ -718,7 +721,7 @@
       if (ref.index === target && !animate) return;
       if (!animate) {
         ref.track.style.transition = 'none';
-        ref.track.style.transform = `translate3d(0, ${-target * 1.32}em, 0)`;
+        ref.track.style.transform = `translate3d(0, ${-target * SILK_REEL_H_EM}em, 0)`;
         ref.index = target;
         return;
       }
@@ -737,7 +740,7 @@
       // Wrap forward (9->0 or 5->0) using duplicate trailing 0 so it never rewinds backwards
       const isForwardWrap = ref.index === ref.maxDigit && target === 0;
       const slideIdx = isForwardWrap ? ref.maxDigit + 1 : target;
-      ref.track.style.transform = `translate3d(0, ${-slideIdx * 1.32}em, 0)`;
+      ref.track.style.transform = `translate3d(0, ${-slideIdx * SILK_REEL_H_EM}em, 0)`;
       ref.index = slideIdx;
 
       if (isForwardWrap) {
